@@ -264,8 +264,12 @@ house build went from 21 s to 1.9 s.
 
 - Act on the evidence from the pictures (below): horizontal eaves ring,
   wall height, cupola size, loft column cap.
-- Other dome construction systems: surveyed 2026-12-08 in
-  `docs/construction-systems.md` (nine types; the workbench has two).
+- Framework connectors still to build (survey in
+  `docs/construction-systems.md`): Natural Spaces sleeve hub, star plates,
+  flattened tube ends, hubless compound cuts; foam panels last if at all.
+- Framework base: how the lowest hubs stand on a sill (Timberline cuts the
+  base hubs and welds on flat feet). Today the base ring struts lie in their
+  tilted radial planes, half below the base plane.
 
 Not on the list, by David's word (2026-12-08): membranes, interior walls
 and finishes (this is a frame construction workbench), and a saw trial (a
@@ -337,3 +341,42 @@ they are not in the repository (not ours to ship).
   shingles laid per triangle; older domes with no wall row sit on a brick
   riser about 0.8 m high (`img032`); glazed upper rings of triangles with
   raised frames; round porthole windows.
+
+## The two parts (David, 2026-12-08)
+
+The workbench has two parts, never to be mixed:
+
+1. **The framework**: a general geodesic dome FRAMEWORK, geometry, members
+   and connectors, for any dome and any construction system. This comes
+   first.
+2. **The dome house**: a finished construction system for a geodesic dome
+   house (walls, roof, loft, cupola, wings, foundation). Later.
+
+### Step 4 (2026-12-08): the framework, apart from the house
+
+- `framework.py` (pure Python): `Spec` (dome, system, connector, member
+  width and depth, connector params), `build()` gives a `Framework` with
+  parts Members, Connectors, Hardware, the bolt drills, printed sockets,
+  setbacks; `member_rows`, `hub_rows`, `report`.
+- Systems: `struts` (connectors `strap tube`, `printed`) and `panels`
+  (`tube hubs`, `hub plates`, `bolted panels`, through `framing.Panels`).
+- Strap tube (US4491437, read in full; it gives the form, no sizes): a
+  strut lies in its edge's radial plane, which holds both hub axes; straps
+  are plates parallel to it, welded to the tube (their inner end at the
+  tube's circumradius); square strut ends at the setback where every end
+  corner clears the tube and the neighbouring straps (from the angle about
+  the axis between neighbouring struts). Crowded hubs get a larger tube
+  (`tube_radius(v)`): class II 4V needs up to 200 mm on 30 hubs, octahedral
+  4V 126 mm on 16; the first exact-overlap run caught the straps clashing
+  there.
+- FreeCAD: `frame_features.py` (DomeFrame plus three DomeFrameParts,
+  presets, its own cache; bolt holes drilled by the tags in
+  `Framework.drills`), `Dome_Frame` command, `Cut list` prints the
+  framework report.
+- Verified: pytest 101 passed (12 new in `test_framework.py`: exact
+  overlap on six domes, strap and strut geometry, crowded hubs, schedules).
+  FreeCAD 26.3 `fc_frame_test.py`: 3V 5/8 2866 solids, 0.0000 mm3 over
+  10,757 pairs, members drilled; 2V 0.0000 over 3,872; printed greenhouse
+  0.0000; class II 4V 3301 solids, 0.0000 over 12,416; saved and reopened.
+  `fc_frame_gui.py` under xvfb: six pictures, all looked at (copies in
+  `docs/images/frame_*.png`).

@@ -73,3 +73,25 @@ def attach(dome):
         if p.Kind == "Glazing":
             p.ViewObject.Transparency = 55
         p.ViewObject.LineWidth = 1
+
+
+FRAME_COLOURS = {"Members": (0.80, 0.60, 0.36), "Connectors": (0.25, 0.27, 0.30),
+                 "Hardware": (0.62, 0.64, 0.66)}
+
+
+class ViewProviderFrame(ViewProviderDome):
+    def claimChildren(self):
+        from .frame_features import parts_of
+        return parts_of(self.Object)
+
+
+def attach_frame(frame):
+    from .frame_features import parts_of
+    ViewProviderFrame(frame.ViewObject)
+    frame.ViewObject.Visibility = False
+    for p in parts_of(frame):
+        ViewProviderPart(p.ViewObject)
+        c = FRAME_COLOURS.get(p.Kind)
+        if c:
+            p.ViewObject.ShapeColor = c
+        p.ViewObject.LineWidth = 1

@@ -58,6 +58,41 @@ class NewDomeCommand:
         _fit()
 
 
+class FrameCommand:
+    def GetResources(self):
+        return {"Pixmap": ICON, "MenuText": "Dome framework",
+                "ToolTip": "A geodesic dome framework: members and connectors only. Choose a preset "
+                "(struts on strap tube hubs or printed hubs, or framed panels); geometry, members "
+                "and connector stay editable"}
+
+    def IsActive(self):
+        return True
+
+    def Activated(self):
+        from PySide import QtGui
+        from . import frame_features as FF
+        names = FF.PRESET_NAMES[1:]
+        name, ok = QtGui.QInputDialog.getItem(Gui.getMainWindow(), "Dome framework", "Preset:", names, 0,
+                                              False)
+        if not ok:
+            return
+        doc = App.ActiveDocument or App.newDocument("Dome")
+        doc.openTransaction("Dome framework")
+        FF.make_frame(doc=doc, preset=name)
+        doc.commitTransaction()
+        _fit()
+
+
+def _selected_frame():
+    from . import frame_features as FF
+    for o in Gui.Selection.getSelection():
+        if FF.is_type(o, FF.DomeFrame):
+            return o
+        if FF.is_type(o, FF.DomeFramePart):
+            return o.Frame
+    return None
+
+
 class CutListCommand:
     def GetResources(self):
         return {"Pixmap": ICON, "MenuText": "Cut list",
@@ -65,7 +100,7 @@ class CutListCommand:
                 "dome: printed to the report view and saved as CSV"}
 
     def IsActive(self):
-        return self._dome() is not None
+        return self._dome() is not None or _selected_frame() is not None
 
     def _dome(self):
         for o in Gui.Selection.getSelection():
@@ -83,6 +118,12 @@ class CutListCommand:
     def Activated(self):
         from PySide import QtGui
         from . import cutlist, geometry
+        frame = _selected_frame()
+        if frame is not None:
+            from . import frame_features as FF, framework as F
+            _, fw = FF.build_cached(FF.spec_of(frame))
+            App.Console.PrintMessage(F.report(fw) + "\n")
+            return
         dome = self._dome()
         _, model = geometry.build_shapes(features.spec_of(dome))
         App.Console.PrintMessage(cutlist.report_text(model) + "\n")
@@ -120,5 +161,6 @@ class ExportHubsCommand(CutListCommand):
 
 Gui.addCommand("Dome_House", DomeHouseCommand())
 Gui.addCommand("Dome_New", NewDomeCommand())
+Gui.addCommand("Dome_Frame", FrameCommand())
 Gui.addCommand("Dome_CutList", CutListCommand())
 Gui.addCommand("Dome_ExportHubs", ExportHubsCommand())

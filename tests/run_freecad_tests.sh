@@ -21,11 +21,23 @@ timeout 900 $CAP flatpak run --env=FREECAD_USER_HOME="$HOME_FC" --command=FreeCA
 cat tests/out/fc_headless_test.txt
 grep -q DOME_HEADLESS_OK tests/out/fc_headless_test.txt || status=1
 
+timeout 900 $CAP flatpak run --env=FREECAD_USER_HOME="$HOME_FC" --command=FreeCADCmd \
+    org.freecad.FreeCAD tests/fc_frame_test.py >/dev/null 2>&1
+cat tests/out/fc_frame_test.txt
+grep -q DOME_FRAME_OK tests/out/fc_frame_test.txt || status=1
+
 env -u WAYLAND_DISPLAY -u DISPLAY timeout 400 xvfb-run -a -s "-screen 0 1920x1200x24" \
     flatpak run --socket=x11 --nosocket=wayland --env=QT_QPA_PLATFORM=xcb \
     --env=FREECAD_USER_HOME="$HOME_FC" org.freecad.FreeCAD tests/fc_gui_screenshot.py \
     >/dev/null 2>&1
 cat tests/out/fc_gui_screenshot.txt
 grep -q DOME_GUI_OK tests/out/fc_gui_screenshot.txt || status=1
+
+env -u WAYLAND_DISPLAY -u DISPLAY timeout 400 xvfb-run -a -s "-screen 0 1920x1200x24" \
+    flatpak run --socket=x11 --nosocket=wayland --env=QT_QPA_PLATFORM=xcb \
+    --env=FREECAD_USER_HOME="$HOME_FC" org.freecad.FreeCAD tests/fc_frame_gui.py \
+    >/dev/null 2>&1
+cat tests/out/fc_frame_gui.txt
+grep -q DOME_FRAME_GUI_OK tests/out/fc_frame_gui.txt || status=1
 
 exit $status

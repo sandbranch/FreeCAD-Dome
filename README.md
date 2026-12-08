@@ -1,17 +1,49 @@
-# Dome: geodesic timber dome houses for FreeCAD
+# Dome: geodesic dome frameworks and timber dome houses for FreeCAD
 
-A FreeCAD workbench that builds a complete timber dome house from a handful of
-values: framed triangular panels joined at steel tube hubs, sheathing,
-insulation, a vented roof, glazed triangles, dormers, a cupola, a loft on a
-centre column with a spiral stair, extension wings with doors and windows,
-and the foundation. All of it stays parametric, and it comes with a cut list
-that says how to cut every board on a real saw. Its main preset is the
-3V 5/8 dome house: 105 framed triangles on a 15-sided plan.
+A FreeCAD workbench in two parts:
 
-It also builds strut domes with 3D printed hubs (greenhouses, garden domes),
-whole spheres, class II and octahedral domes.
+1. **The framework** (`Dome framework`): the frame of any geodesic dome, as
+   members and connectors, built by one of the real construction systems
+   (see [docs/construction-systems.md](docs/construction-systems.md) for the
+   survey of them, with sources). It gives every member to cut and every hub
+   to make.
+2. **The dome house** (`Dome house`): a finished 3V 5/8 timber dome house on
+   a 15-sided plan, from framed panels to sheathing, roof, cupola, loft,
+   extension wings and foundation, with a cut list for a real saw.
 
-![A dome house](docs/images/dome_exterior.png)
+![A strap tube hub](docs/images/frame_hub_out.png)
+
+## The framework
+
+One `DomeFrame` object holds the geometry (sphere diameter, frequency,
+icosahedron or octahedron, class I or II, the ring to cut at, a level base),
+the member system and the connector. It has three parts: Members,
+Connectors, Hardware. Nothing of the house is in it.
+
+| System | Connector | Built like |
+| --- | --- | --- |
+| Struts, one per edge | **Strap tube**: a steel tube on the hub axis with a pair of flat straps welded on per strut; the board sits on edge between its straps, two bolts through | Timberline Geodesics, US4491437 |
+| Struts | **Printed**: struts in the sockets of a 3D printed hub | Hubs (UK), Ekodome (cast) |
+| Panels, one per triangle, two boards per edge | **Tube hubs**, **hub plates** or **bolted panels** | BESS DOME, Good Karma, Cathedralite, Oregon Dome |
+
+Every strut lies in its edge's radial plane, the plane through the sphere
+centre and both hub points. That plane holds both hubs' axes, so a strut's
+straps and the direction of its bolts follow from it exactly, and every
+strut end is a square cut. Each strut stops where it clears the tube and the
+next strut's straps. Where the struts crowd a hub (class II domes have hubs
+with struts only 29 degrees apart), that hub gets a larger tube so its
+straps can still be welded to it, and the framework says so.
+
+`Cut list` on a framework prints each strut to cut (class, length, bolt
+holes) and each hub type to make: tube size, and for every strut round the
+axis the angle to the next one and the strut's tilt, which is what the
+welder sets the straps to.
+
+![A strap tube framework](docs/images/frame_overview.png)
+
+Still to come: the other connector systems in the survey (Natural Spaces
+sleeves, star plates, flattened tube ends, hubless compound cuts), and the
+base: how the lowest hubs stand on a sill.
 
 ## The dome house, from a modern example
 
