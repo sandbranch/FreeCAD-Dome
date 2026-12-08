@@ -8,8 +8,9 @@ and the new points are pushed out to the sphere. Distances are in mm and the
 sphere centre is the origin; ``Dome.z_floor`` is where the floor sits.
 
 A dome is cut below one ring of hubs (``base_ring``, counted from 0 at the
-apex). The BESS DOME is the 3V dome cut below ring 5: a 5/8 sphere of 105
-triangles on a 15-sided plan (bess-dome.com/product.html). Its ground floor
+apex). The dome house is the 3V dome cut below ring 5: a 5/8 sphere of 105
+triangles on a 15-sided plan, as in a modern example of the type, the BESS
+DOME (bess-dome.com/product.html). Its ground floor
 gets height by extending the lowest row of triangles downwards; here each base
 hub slides down the sphere's tangent, straight on from the curve, until it
 reaches the floor plane (``wall_extension`` below the lowest base hub).

@@ -34,7 +34,7 @@ try:
     log.check(abs(bb.ZMax) < 1e-6, "floor at the dome placement origin (foundation top at z = 0)")
     log.check(parts["Extensions"].Count >= 1, "entrance wing present")
     log.check(parts["Frame"].Count > 300, "frame boards present (some cut by the wing opening)")
-    U.full_check(log, "BESS 8.2 m", dome)
+    U.full_check(log, "Dome house 8.2 m", dome)
     log.check(len(dome.Warnings) == 1 and "headers" in dome.Warnings[0],
               "one warning: the wing opening needs headers")
     log.check(parts["Foundation"].Count == 2, "slab under the dome and under the wing")
@@ -54,15 +54,15 @@ try:
     App.closeDocument(doc.Name)
     doc = App.openDocument(path)
     dome = [o for o in doc.Objects if features.is_type(o, features.Dome)][0]
-    log.check(dome.Preset == "BESS style, 8.2 m", "preset kept on reopen")
-    dome.Preset = "BESS style, 11 m"
+    log.check(dome.Preset == "Dome house, 8.2 m", "preset kept on reopen")
+    dome.Preset = "Dome house, 11 m"
     dome.Extensions = [0, 2, 4]
     dome.LoftBeams = 15
     doc.recompute()
     log.check(abs(dome.BoardDepth.Value - 235) < 1e-9, "11 m preset sets 2x10 boards")
     log.check(not any(o.State and "Invalid" in o.State for o in doc.Objects), "nothing invalid after edit")
     log("counts", {p.Kind: p.Count for p in features.parts_of(dome)})
-    U.full_check(log, "BESS 11 m, three wings", dome)
+    U.full_check(log, "Dome house 11 m, three wings", dome)
 
     for preset in ("3V 3/8 dome, 6 m", "2V hemisphere, 5 m", "4V hemisphere, 10 m"):
         dome.Preset = preset

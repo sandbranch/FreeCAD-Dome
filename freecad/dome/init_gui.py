@@ -9,13 +9,13 @@ ICON = os.path.join(os.path.dirname(__file__), "resources", "icons", "dome.svg")
 
 class DomeWorkbench(Gui.Workbench):
     MenuText = "Dome"
-    ToolTip = "Geodesic dome houses, with a BESS DOME style preset"
+    ToolTip = "Geodesic timber dome houses"
     Icon = ICON
 
     def Initialize(self):
         from . import commands  # noqa: F401  registers the commands
 
-        cmds = ["Dome_BessStyle", "Dome_New", "Dome_CutList"]
+        cmds = ["Dome_House", "Dome_New", "Dome_CutList"]
         self.appendToolbar("Dome", cmds)
         self.appendMenu("Dome", cmds)
 

@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
   <name>Dome</name>
-  <description>Geodesic timber dome houses, with a BESS DOME style preset</description>
+  <description>Geodesic timber dome houses</description>
   <version>0.1.0</version>
   <date>2026-12-08</date>
   <maintainer email="david@katalystnord.com">David</maintainer>

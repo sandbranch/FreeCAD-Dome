@@ -15,10 +15,10 @@ def _fit():
         Gui.SendMsgToActiveView("ViewFit")
 
 
-class BessStyleCommand:
+class DomeHouseCommand:
     def GetResources(self):
-        return {"Pixmap": ICON, "MenuText": "BESS style dome",
-                "ToolTip": "A 3V 5/8 timber dome on a 15-sided plan, the shape of the BESS DOME: "
+        return {"Pixmap": ICON, "MenuText": "Dome house",
+                "ToolTip": "A 3V 5/8 timber dome house on a 15-sided plan: "
                 "105 framed triangles, the lowest row extended to make the ground floor wall, "
                 "a vented cupola, a loft on a centre column with radial beams, one entrance wing. "
                 "Every value stays editable in the properties"}
@@ -28,8 +28,8 @@ class BessStyleCommand:
 
     def Activated(self):
         doc = App.ActiveDocument or App.newDocument("Dome")
-        doc.openTransaction("BESS style dome")
-        features.make_dome(doc=doc, preset="BESS style, 8.2 m")
+        doc.openTransaction("Dome house")
+        features.make_dome(doc=doc, preset="Dome house, 8.2 m")
         doc.commitTransaction()
         _fit()
 
@@ -37,7 +37,7 @@ class BessStyleCommand:
 class NewDomeCommand:
     def GetResources(self):
         return {"Pixmap": ICON, "MenuText": "Dome from a preset",
-                "ToolTip": "Choose a preset (BESS style 8.2, 9.5 or 11 m, or a plain geodesic "
+                "ToolTip": "Choose a preset (a dome house of 8.2, 9.5 or 11 m, or a plain geodesic "
                 "dome); everything stays editable"}
 
     def IsActive(self):
@@ -93,6 +93,6 @@ class CutListCommand:
                 f.write(cutlist.to_csv(model))
 
 
-Gui.addCommand("Dome_BessStyle", BessStyleCommand())
+Gui.addCommand("Dome_House", DomeHouseCommand())
 Gui.addCommand("Dome_New", NewDomeCommand())
 Gui.addCommand("Dome_CutList", CutListCommand())

@@ -16,15 +16,17 @@ from .geodesic import DomeParams, summary
 from .interior import CupolaParams, FoundationParams, LoftParams, WingParams
 
 PRESETS = {
-    # BESS DOME sizes (bess-dome.com/product.html): diameters 8.2, 9.5 and 11 m,
-    # frames in 2x6 or 2x10. Which diameter BESS measures (sphere or plan) is not
-    # stated; here it is the sphere. 2x10 on the 11 m size is this workbench's
-    # choice: BESS offers 2x10 for larger plans and snow regions.
-    "BESS style, 8.2 m": dict(Diameter=8200, Frequency=3, BaseRing=5, WallExtension=900,
+    # The 3V 5/8 dome house on a 15-sided plan. Sizes and boards follow a modern
+    # example of the type, the BESS DOME (bess-dome.com/product.html): diameters
+    # 8.2, 9.5 and 11 m, frames in 2x6 or 2x10. Whether that diameter is the
+    # sphere or the plan is not stated; here it is the sphere. 2x10 on the 11 m
+    # size is this workbench's choice (the example offers 2x10 for larger plans
+    # and snow regions).
+    "Dome house, 8.2 m": dict(Diameter=8200, Frequency=3, BaseRing=5, WallExtension=900,
                               Lumber="2x6 (38 x 140)"),
-    "BESS style, 9.5 m": dict(Diameter=9500, Frequency=3, BaseRing=5, WallExtension=900,
+    "Dome house, 9.5 m": dict(Diameter=9500, Frequency=3, BaseRing=5, WallExtension=900,
                               Lumber="2x6 (38 x 140)"),
-    "BESS style, 11 m": dict(Diameter=11000, Frequency=3, BaseRing=5, WallExtension=900,
+    "Dome house, 11 m": dict(Diameter=11000, Frequency=3, BaseRing=5, WallExtension=900,
                              Lumber="2x10 (38 x 235)"),
     "3V 3/8 dome, 6 m": dict(Diameter=6000, Frequency=3, BaseRing=4, WallExtension=0,
                              Lumber="2x4 (38 x 89)"),
@@ -215,7 +217,7 @@ def parts_of(dome):
     return [o for o in dome.InList if is_type(o, DomePart)]
 
 
-def make_dome(doc=None, preset="BESS style, 8.2 m", name="Dome"):
+def make_dome(doc=None, preset="Dome house, 8.2 m", name="Dome"):
     doc = doc or App.ActiveDocument or App.newDocument("Dome")
     obj = doc.addObject("Part::FeaturePython", name)
     Dome(obj)

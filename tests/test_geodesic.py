@@ -29,8 +29,9 @@ def test_full_sphere_counts(freq):
         assert abs(V.length(v) - 1) < 1e-12
 
 
-def test_bess_dome_shape():
-    """bess-dome.com/product.html: a 5/8 sphere of 105 triangles on a 15-sided plan."""
+def test_dome_house_shape():
+    """A 5/8 sphere of 105 triangles on a 15-sided plan, as published for a
+    modern example of the type (bess-dome.com/product.html)."""
     d = g.build_dome(g.DomeParams(radius=4100, frequency=3, base_ring=5, wall_extension=900))
     s = g.summary(d)
     assert s["triangles"] == 105

@@ -2,15 +2,21 @@
 
 ## Scope
 
-A geodesic dome house workbench whose main preset follows the BESS DOME (a
-Japanese wooden dome house from R.C.CORE, sold since 1989). It is David's own
-long-term reference point for a future BESS DOME style build. It is
-standalone and does not depend on any other workbench.
+A geodesic timber dome house workbench. Its main preset is the 3V 5/8 dome
+house on a 15-sided plan, whose published facts come from a modern example,
+the BESS DOME (R.C.CORE, Japan, since 1989). David means to build himself a
+dome house of this kind in the near future. It is standalone and does not
+depend on any other workbench.
+
+**Naming rule (David, 2026-12-08):** no BESS branding anywhere: no "BESS
+style" preset, command, tagline or description. BESS may be named only as a
+modern example of the type, where its published facts are cited. Presets are
+"Dome house, 8.2 / 9.5 / 11 m"; the command is `Dome_House`.
 
 History: until 2026-12-08 this file was a deferred placeholder (the original
 is in commit d53e8b3). It was deferred because the hands-on experience behind
 the other workbenches did not exist for domes yet. David asked for it to be
-built on 2026-12-08, with the BESS style in it. Of the placeholder's open
+built on 2026-12-08. Of the placeholder's open
 questions:
 
 - Full workbench or generator: answered, a full workbench.
@@ -23,7 +29,7 @@ questions:
 
 ### Step 1 done (2026-12-08): the whole house, parametric
 
-**Facts taken from BESS** (all from bess-dome.com/product.html unless noted;
+**Facts taken from the modern example (BESS DOME)** (all from bess-dome.com/product.html unless noted;
 the bess.jp page has no specs, the 2013 press release PDF on minkabu.jp is
 gone (404), and s-housing.jp refuses fetches (403)):
 
@@ -117,7 +123,7 @@ and DEE); I claimed they did at first, and a test proved it wrong.
   solid (`translated`) or into the line coordinates. A compound's placement
   is not enough, and setting the parent's Shape placement fed back into the
   parent's Placement.
-- `commands.py`: Dome_BessStyle, Dome_New (preset picker), Dome_CutList
+- `commands.py`: Dome_House, Dome_New (preset picker), Dome_CutList
   (report view and CSV). `viewproviders.py` handles colours and tree children.
 
 **Verification (2026-12-08):**

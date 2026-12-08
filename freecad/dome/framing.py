@@ -2,8 +2,9 @@
 
 Model: every triangle is a panel with its own frame of three boards on edge,
 so each inner dome edge carries two boards side by side, one from each panel.
-That is how this workbench reads BESS's "double wooden frame" (ダブルの木製
-フレーム, bess-dome.com/product.html); BESS publishes no drawing of it.
+That is how this workbench reads the "double wooden frame" of a modern
+example, the BESS DOME (ダブルの木製フレーム, bess-dome.com/product.html),
+which publishes no drawing of it.
 
 Every part is the intersection of half-spaces ``n . x <= d``, so it is exact
 and convex. Two rules keep parts apart without any boolean operation:
@@ -236,7 +237,7 @@ class Panels:
     def hub(self, v):
         """Connector plate inside the frame at vertex v: a regular polygon square to
         the hub axis, set in just far enough to clear every board's inner face.
-        The real BESS connector is not published; this stands in for it."""
+        Real connector designs are not published; this stands in for one."""
         fp, d = self.fp, self.dome
         p = d.verts[v]
         if abs(p[2] - d.z_floor) < 1e-6:

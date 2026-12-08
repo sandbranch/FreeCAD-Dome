@@ -1,4 +1,4 @@
-"""GUI check under xvfb: register the workbench, run the BESS style command,
+"""GUI check under xvfb: register the workbench, run the Dome house command,
 save screenshots.
 
 Run (never on the desktop): see run_freecad_tests.sh, which also gives
@@ -27,7 +27,7 @@ try:
     Gui.activateWorkbench("DomeWorkbench")
     log("workbench", Gui.activeWorkbench().name())
     doc = App.newDocument("DomeGui")
-    Gui.runCommand("Dome_BessStyle")
+    Gui.runCommand("Dome_House")
     from freecad.dome import features
 
     dome = [o for o in doc.Objects if features.is_type(o, features.Dome)][0]

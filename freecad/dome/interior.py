@@ -1,6 +1,6 @@
 """Loft, centre column, cupola, foundation and extension wings (pure Python).
 
-From bess-dome.com/product.html: the upper floor is carried by beams radiating
+From a modern example of the type (the BESS DOME, bess-dome.com/product.html): the upper floor is carried by beams radiating
 from one column in the middle of the ground floor and by the outer wall frame,
 so no other structural wall is needed (2階部分については、1階中央の柱から放射状に
 渡された梁と外壁フレームで支える); a cupola at the top vents the wall cavity

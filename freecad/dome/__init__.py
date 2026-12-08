@@ -1,4 +1,4 @@
-"""Dome: geodesic dome houses for FreeCAD, with a BESS DOME style preset.
+"""Dome: geodesic timber dome houses for FreeCAD.
 
 This package root must stay free of FreeCAD imports so the geometry core can
 be tested with plain pytest.

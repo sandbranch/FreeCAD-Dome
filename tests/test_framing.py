@@ -2,7 +2,7 @@ from freecad.dome import framing as fr, geodesic as g, interior as it, model as 
 from freecad.dome import vec as V
 
 
-def bess():
+def house():
     return g.build_dome(g.DomeParams())
 
 
@@ -11,7 +11,7 @@ def test_every_board_stays_in_its_panel_cone():
     cone from the sphere centre, on the inner side of the panel plane, within
     the board depth. Sole plates leave the cone only across their own floor
     edge's radial plane, into the strip along the floor kept for them."""
-    d = bess()
+    d = house()
     p = fr.Panels(d)
     n = 0
     for f in range(len(d.faces)):
@@ -29,10 +29,10 @@ def test_every_board_stays_in_its_panel_cone():
     assert n == 2 * inner + len(d.boundary_edges()) == 315
 
 
-def test_bess_cut_list_has_fourteen_board_types():
+def test_dome_house_cut_list_has_fourteen_board_types():
     """Radial planes from the sphere centre keep the boards few and the rip
-    bevels gentle: 14 board types, all rips under 13 degrees, on the BESS style
-    dome (a partition from the floor centre gave 36 types and rips up to 33)."""
+    bevels gentle: 14 board types, all rips under 13 degrees, on the 8.2 m dome
+    house (a partition from the floor centre gave 36 types and rips up to 33)."""
     from freecad.dome import cutlist
     rows = cutlist.board_rows(M.build())
     assert len(rows) == 14
@@ -41,7 +41,7 @@ def test_bess_cut_list_has_fourteen_board_types():
 
 def test_boards_of_one_panel_do_not_overlap():
     """Inside a panel, each board is on its own side of both mitre planes."""
-    d = bess()
+    d = house()
     p = fr.Panels(d)
     for f in range(len(d.faces)):
         boards = {e: p.board(f, e) for e in p.face_edges(f)}
@@ -57,7 +57,7 @@ def test_boards_of_one_panel_do_not_overlap():
 
 
 def test_sole_plates_sit_on_the_floor():
-    d = bess()
+    d = house()
     p = fr.Panels(d)
     for e in d.boundary_edges():
         f = d.edge_faces[e][0]
@@ -67,7 +67,7 @@ def test_sole_plates_sit_on_the_floor():
 
 
 def test_glass_and_sheathing_inside_cone():
-    d = bess()
+    d = house()
     p = fr.Panels(d)
     for f in range(len(d.faces)):
         for part in (p.glass(f), p.sheathing(f)):
@@ -76,7 +76,7 @@ def test_glass_and_sheathing_inside_cone():
 
 
 def test_connector_plates_clear_the_boards():
-    d = bess()
+    d = house()
     p = fr.Panels(d)
     for v in range(len(d.verts)):
         h = p.hub(v)
@@ -88,7 +88,7 @@ def test_connector_plates_clear_the_boards():
 
 
 def test_loft_stays_inside_the_frame():
-    d = bess()
+    d = house()
     p = fr.Panels(d)
     inner = p.inner_planes()
     parts = it.loft_parts(d, inner, it.LoftParams())
@@ -100,7 +100,7 @@ def test_loft_stays_inside_the_frame():
 
 
 def test_cupola_stands_on_the_sheathing():
-    d = bess()
+    d = house()
     p = fr.Panels(d)
     parts = it.cupola_parts(d, p, it.CupolaParams())
     assert len(parts) == 6
