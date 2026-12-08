@@ -117,9 +117,20 @@ def shoot():
         rebuild(Preset="2V greenhouse, 4 m, printed hubs")
         look("frame_printed.png", (0, 0, 1200), (5000, -4000, 3000))
         hub_view("frame_printed_hub.png", 0, 350)
+        rebuild(Preset="3V 5/8, 4 m, 25 mm dowels on printed hubs")
+        look("frame_sticks.png", (0, 0, 1100), (4700, -3800, 2500))
+        hub_view("frame_sticks_hub.png", 7, 260)
         rebuild(Preset="3V 5/8, 8 m, 2x6 panels on tube hubs")
         look("frame_panels.png", (0, 0, 2000), (10000, -8000, 6000))
         hub_view("frame_panel_hub.png", 1, 800, -1)
+        rebuild(Preset="Extended dome, 8.2 m plan: 2x6 panels on tube hubs")
+        look("frame_extended.png", (0, 0, 2600), (10500, -8500, 5200))
+        _, fw = FF.build_cached(FF.spec_of(fr))
+        d = fw.dome
+        b = d.base[3]
+        q = d.verts[b]
+        look("frame_extended_wall.png", (q[0] * 0.92, q[1] * 0.92, 1500),
+             (q[0] * 0.25 - 900, q[1] * 0.25 + 700, 1500))
         log("DOME_FRAME_GUI_OK")
     except Exception:
         log("EXCEPTION")

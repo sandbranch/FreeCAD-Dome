@@ -10,6 +10,7 @@ import Part
 from . import framework as F
 from .framing import LUMBER, RIPS, FrameParams
 from .geodesic import CLASSES, POLYHEDRA, DomeParams
+from .features import _sphere_for_plan
 from .geometry import poly_solid
 
 _CACHE = OrderedDict()
@@ -30,9 +31,23 @@ PRESETS = {
     "2V greenhouse, 4 m, printed hubs": dict(System="struts", Connector="printed", Diameter=4000,
                                              Frequency=2, BaseRing=3, Section="rect",
                                              MemberWidth=45, MemberDepth=45),
+    "3V 5/8, 4 m, 25 mm dowels on printed hubs": dict(System="struts", Connector="printed",
+                                                      Diameter=4000, Frequency=3, BaseRing=5,
+                                                      Section="round", MemberWidth=25, MemberDepth=25,
+                                                      SocketDepth=40, PrintWall=3.5),
+    "2V hemisphere, 3 m, 34 x 34 sticks on printed hubs": dict(System="struts", Connector="printed",
+                                                               Diameter=3000, Frequency=2, BaseRing=3,
+                                                               Section="rect", MemberWidth=34,
+                                                               MemberDepth=34, SocketDepth=45),
     "3V 5/8, 8 m, 2x6 panels on tube hubs": dict(System="panels", Connector="tube hubs",
                                                  Diameter=8000, Frequency=3, BaseRing=5,
                                                  Lumber="2x6 (38 x 140)"),
+    # An extended dome: the lowest row extended down to stand on a cylinder
+    # as the ground floor wall (the dome house's frame, see features.py),
+    # 8.2 m across the plan.
+    "Extended dome, 8.2 m plan: 2x6 panels on tube hubs": dict(
+        System="panels", Connector="tube hubs", Diameter=_sphere_for_plan(8200), Frequency=3,
+        BaseRing=5, BaseRow="cylinder", WallHeight=2650, Lumber="2x6 (38 x 140)"),
 }
 PRESET_NAMES = ["Custom"] + list(PRESETS)
 
@@ -72,6 +87,11 @@ class DomeFrame:
             "Cut below this ring of hubs (0 = apex; the last ring = a whole sphere). "
             "The base hubs are levelled onto one plane", 5)
         add("App::PropertyAngle", "Twist", "Geometry", "Turn about the vertical axis", 0)
+        enum("BaseRow", "Geometry", "none: the base hubs levelled onto one plane; tangent or cylinder: "
+             "the lowest row extended down by WallHeight as a wall (down the sphere's tangent, or "
+             "standing on a vertical cylinder)", ("none", "tangent", "cylinder"), "none")
+        add("App::PropertyLength", "WallHeight", "Geometry",
+            "BaseRow tangent or cylinder: base plane this far below the ring above the base", 2650)
 
         enum("System", "Members", "struts: one member per edge, a connector at every hub; "
              "panels: every triangle framed by its own boards", F.SYSTEMS, "struts")
@@ -95,6 +115,8 @@ class DomeFrame:
         add("App::PropertyLength", "SocketDepth", "Printed", "Member length inside each socket", 50)
         add("App::PropertyLength", "PrintWall", "Printed", "Wall round each socket", 4)
         add("App::PropertyLength", "PrintClearance", "Printed", "Socket larger than the member, all round", 0.4)
+        add("App::PropertyLength", "ScrewHole", "Printed",
+            "Hole through each sleeve for one wood screw into the stick (0 = none)", 4.5)
 
         enum("Rip", "Panels", "auto, bevel or square (see the dome house)", RIPS, "auto")
         add("App::PropertyBool", "BoltHoles", "Framework", "Drill the bolt holes", True)
@@ -119,6 +141,8 @@ class DomeFrame:
             vals = PRESETS[obj.Preset]
             if "System" in vals:
                 obj.System = vals["System"]
+            if "BaseRow" not in vals:
+                obj.BaseRow = "none"
             for k, v in vals.items():
                 if k != "System":
                     setattr(obj, k, v)
@@ -155,7 +179,9 @@ def spec_of(obj):
     return F.Spec(
         dome=DomeParams(radius=v(obj.Diameter) / 2, frequency=int(obj.Frequency),
                         base_ring=int(obj.BaseRing), wall_extension=0.0, twist=v(obj.Twist),
-                        polyhedron=str(obj.Polyhedron), subdivision=str(obj.Subdivision)),
+                        polyhedron=str(obj.Polyhedron), subdivision=str(obj.Subdivision),
+                        wall_mode="tangent" if str(obj.BaseRow) == "none" else str(obj.BaseRow),
+                        wall_height=0.0 if str(obj.BaseRow) == "none" else v(obj.WallHeight)),
         system=system, connector=conn, section=str(obj.Section),
         width=v(obj.MemberWidth), depth=v(obj.MemberDepth),
         strap=F.StrapTubeParams(tube_diameter=v(obj.TubeDiameter), tube_length=v(obj.TubeLength),
@@ -164,7 +190,7 @@ def spec_of(obj):
                                 bolt_diameter=v(obj.BoltDiameter), bolt_first=v(obj.BoltFirst),
                                 bolt_spacing=v(obj.BoltSpacing)),
         printed=F.PrintedParams(socket=v(obj.SocketDepth), wall=v(obj.PrintWall),
-                                clearance=v(obj.PrintClearance)),
+                                clearance=v(obj.PrintClearance), screw=v(obj.ScrewHole)),
         frame=FrameParams(rip=str(obj.Rip)),
     ), bool(obj.BoltHoles)
 
@@ -203,20 +229,48 @@ def solids_of(fw, holes=True):
                     continue
             out.append(s)
         shapes[kind] = out
-    if fw.sockets:
-        hubs = {}
+    if fw.sockets or fw.spec.connector == "strap tube":
+        # One piece per hub: a printed hub's core and sleeves, socketed; or a
+        # tube and its straps, welded, then drilled for the strut bolts.
+        pieces = {}
         for q in fw.parts["Connectors"]:
-            hubs.setdefault(q.tag[1], []).append(poly_solid(q))
+            pieces.setdefault(q.tag[1], []).append(q)
         out = []
-        for v, ss in sorted(hubs.items()):
+        fw.hub_solids = {}
+        for v, qs in sorted(pieces.items()):
+            ss = [poly_solid(q) for q in qs]
             s = ss[0].fuse(ss[1:]) if len(ss) > 1 else ss[0]
             s = s.removeSplitter()
-            cav = fw.sockets.get(v)
+            cav = [poly_solid(c) for c in fw.sockets.get(v, [])]
+            shanks = {id(h): h for q in qs for h in drills.get(q.tag, [])}
+            cav += [poly_solid(h) for h in shanks.values()]
             if cav:
-                s = s.cut(Part.makeCompound([poly_solid(c) for c in cav]))
+                s = s.cut(Part.makeCompound(cav))
+            fw.hub_solids[v] = s
             out.extend(s.Solids)
         shapes["Connectors"] = out
     return shapes
+
+
+def export_hubs(fw, folder):
+    """Printed hubs: one STL per hub type, standing on its axis (z up), its
+    first socket along x, named with how many to print. Returns the paths."""
+    import os
+
+    import MeshPart
+    from .struts import hub_frame
+    paths = []
+    for r in F.hub_rows(fw):
+        v = r["first"]
+        o, x, y, z = hub_frame(fw.dome, v)
+        m = App.Matrix(x[0], x[1], x[2], 0, y[0], y[1], y[2], 0, z[0], z[1], z[2], 0, 0, 0, 0, 1)
+        s = fw.hub_solids[v].translated(App.Vector(*o).negative()).transformGeometry(m)
+        s.translate(App.Vector(0, 0, -s.BoundBox.ZMin))
+        mesh = MeshPart.meshFromShape(Shape=s, LinearDeflection=0.05, AngularDeflection=0.2)
+        path = os.path.join(folder, r["print"])
+        mesh.write(path)
+        paths.append(path)
+    return paths
 
 
 class DomeFramePart:

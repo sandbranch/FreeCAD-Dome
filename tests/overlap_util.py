@@ -7,6 +7,9 @@ def allowed(ta, tb):
     and the arm of its own edge (the FreeCAD layer drills them), and a strut
     sits in its own hub's socket (the FreeCAD layer cuts the socket)."""
     for a, b in ((ta, tb), (tb, ta)):
+        if a and b and a[0] in ("tube", "strap") and b[0] in ("tube", "strap") and a[1] == b[1] \
+                and (a[0] == "strap" or b[0] == "strap"):
+            return True      # one weldment: tube and straps of a hub, fused in FreeCAD
         if a and b and a[0] == "bolt shank" and isinstance(a[1], tuple) and isinstance(a[1][1], tuple):
             v, e = a[1]                  # strap tube: through its own strut and straps
             if b == ("strut", e) or (b[0] == "strap" and b[1:3] == (v, e)):

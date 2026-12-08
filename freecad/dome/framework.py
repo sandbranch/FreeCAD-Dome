@@ -66,6 +66,7 @@ class PrintedParams:
     wall: float = 4.0
     clearance: float = 0.4
     core: float = 12.0
+    screw: float = 4.5             # hole through each sleeve for a wood screw into the stick; 0 = none
 
 
 @dataclass
@@ -188,6 +189,14 @@ class StrapTube:
                 r = max(r, self.half / math.sin(th / 2) + 0.01)
         return r
 
+    def strap_root(self, v):
+        """Where a strap's inner end stands, out from the hub axis: far enough
+        in that its outer corner is inside the tube wall too (the tube is
+        round, the strap stands off the strut's mid-plane), so every strap
+        is welded along its whole end. Tube and straps are one weldment."""
+        r_in = self.tube_radius(v) * math.cos(math.pi / 24)
+        return math.sqrt(max(r_in * r_in - self.half * self.half, 0.0)) - 1.0
+
     def clear_radius(self, v):
         """Distance from the hub axis, square to it, beyond which a strut end
         clears the tube and the neighbouring struts' straps."""
@@ -236,7 +245,7 @@ class StrapTube:
             pl = [Plane(V.mul(n, -1), -(V.dot(n, p) + w2)), Plane(n, V.dot(n, p) + w2 + t),
                   Plane(k2, V.dot(k2, p) + self.p.strap_width / 2),
                   Plane(V.mul(k2, -1), -V.dot(k2, p) + self.p.strap_width / 2),
-                  Plane(V.mul(rr, -1), -(V.dot(rr, p) + self.tube_radius(v))),   # welded to the tube
+                  Plane(V.mul(rr, -1), -(V.dot(rr, p) + self.strap_root(v))),   # into the tube wall
                   Plane(u, V.dot(u, p) + s + self.p.strap_reach)]
             q = convex(pl, tag=("strap", v, e, side))
             if q is not None:
@@ -284,6 +293,19 @@ class StrapTube:
                 f"their tubes are made larger, up to {dmax:.0f} mm (or set TubeDiameter to that)")
 
 
+def _screw_hole(dome, v, e, r, sp, d):
+    """A hole of diameter d square to the shell through the middle of a
+    printed sleeve: one wood screw from outside fixes the stick."""
+    p = dome.verts[v]
+    u = leaving(dome, v, e)
+    _, _, _, _, k2 = strut_frame(dome, e)
+    c = V.add(p, V.mul(u, r + sp.socket / 2))
+    h = sp.size / 2 + sp.clearance + sp.wall + 2.0
+    pl = prism_planes(c, k2, d / 2 / math.cos(math.pi / 12), 12)
+    pl += [Plane(k2, V.dot(k2, c) + h), Plane(V.mul(k2, -1), -V.dot(k2, c))]   # outer wall only
+    return convex(pl, tag=("screw hole", v, e))
+
+
 def _build_struts(spec, dome):
     parts = {k: [] for k in KINDS}
     fw = Framework(spec, dome, parts, [])
@@ -305,6 +327,8 @@ def _build_struts(spec, dome):
         for v in range(len(dome.verts)):
             pieces, cav = S.hub_pieces(dome, sp, r, v, floor)
             parts["Connectors"] += pieces
+            if spec.printed.screw > 0:
+                cav += [_screw_hole(dome, v, e, r, sp, spec.printed.screw) for e in dome.edges if v in e]
             fw.sockets[v] = cav
         if spec.depth != spec.width:
             fw.warnings.append("printed hubs take square or round struts: depth set to the width")
@@ -450,6 +474,9 @@ def hub_rows(fw):
     for i, (sig, vs) in enumerate(sorted(groups.items(), key=lambda t: (len(t[0]), t[0]))):
         r = {"hub": f"H{i + 1}", "count": len(vs), "struts": len(sig),
              "angles_deg": "; ".join(f"{g:.1f} tilt {t:+.1f}" for g, t in sig)}
+        if fw.spec.connector == "printed":
+            r["print"] = f"hub_{r['hub']}_x{len(vs)}.stl"
+            r["first"] = vs[0]
         if hub is not None:
             r["tube_mm"] = round(2 * max(hub.tube_radius(v) for v in vs) * math.cos(math.pi / 24), 1)
             r["tube_length_mm"] = fw.spec.strap.tube_length
@@ -469,8 +496,10 @@ def report(fw):
         for r in mem:
             extra = f", bolt holes at {r['holes_from_each_end_mm']} mm from each end" \
                 if "holes_from_each_end_mm" in r else ""
+            sec = r["section_mm"].replace(" round", " mm round") if "round" in r["section_mm"] \
+                else r["section_mm"] + " mm"
             out.append(f"  {r['class']}: {r['count']:3d} x {r['cut_length_mm']} mm "
-                       f"({r['section_mm']} mm, chord {r['chord_mm']} mm){extra}")
+                       f"({sec}, chord {r['chord_mm']} mm){extra}")
     hubs = hub_rows(fw)
     if hubs:
         out += ["", "Hubs (per strut round the axis: angle to the next strut, the strut's tilt "

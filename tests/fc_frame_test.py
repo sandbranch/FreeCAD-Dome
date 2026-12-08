@@ -58,8 +58,21 @@ try:
         bad = [o.Name for o in doc.Objects if "Invalid" in o.State]
         log.check(not bad, f"{preset}: recomputed ({bad})")
         log("counts", {p.Kind: p.Count for p in FF.parts_of(fr)}, "connector", fr.Connector)
-        if fr.Struts <= 120:
-            check(preset, fr, fr.Connector == "strap tube")
+        if fr.Struts <= 120 or str(fr.BaseRow) != "none" or str(fr.Section) == "round":
+            check(preset, fr, fr.Connector in ("strap tube", "tube hubs"))
+
+    fr.Preset = "2V hemisphere, 3 m, 34 x 34 sticks on printed hubs"
+    doc.recompute()
+    _, fw = FF.build_cached(FF.spec_of(fr))
+    folder = os.path.join(U.OUT, "frame_hubs")
+    os.makedirs(folder, exist_ok=True)
+    for f in os.listdir(folder):
+        os.remove(os.path.join(folder, f))
+    paths = FF.export_hubs(fw, folder)
+    import Mesh
+    closed = all(Mesh.Mesh(p).isSolid() for p in paths)
+    log.check(len(paths) == len(F.hub_rows(fw)) and closed,
+              f"sticks on printed hubs: {len(paths)} hub STL files, all closed solids")
 
     fr.Preset = "3V 5/8, 6 m, 2x6 on strap tubes"
     fr.Subdivision, fr.Frequency, fr.BaseRing, fr.Diameter = "II", 4, 5, 8000

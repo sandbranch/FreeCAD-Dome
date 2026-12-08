@@ -267,6 +267,9 @@ house build went from 21 s to 1.9 s.
 - Framework connectors still to build (survey in
   `docs/construction-systems.md`): Natural Spaces sleeve hub, star plates,
   flattened tube ends, hubless compound cuts; foam panels last if at all.
+- Dome-like structures (survey in `docs/dome-like-structures.md`): zome,
+  Goldberg dual (hex and pent), hexagon modules of triangles, rectified
+  geodesic (triangles and hexagons).
 - Framework base: how the lowest hubs stand on a sill (Timberline cuts the
   base hubs and welds on flat feet). Today the base ring struts lie in their
   tilted radial planes, half below the base plane.
@@ -274,6 +277,12 @@ house build went from 21 s to 1.9 s.
 Not on the list, by David's word (2026-12-08): membranes, interior walls
 and finishes (this is a frame construction workbench), and a saw trial (a
 first version; nobody cuts wood soon).
+
+Patents: see `docs/patents.md` (checked 2026-12-08). Four R.C.CORE patents
+are in force until 2032, all Japan only (panel blocking, loft column and
+beams, finned column head, vented panels to the cupola); the 5/8 dome on a
+cylinder (JP4936777B2) expired in 2026; every US connector patent found
+(Timberline, Natural Spaces) expired long ago.
 
 Licence: LGPL-2.1-or-later, confirmed by David on 2026-12-08 (`LICENSE`,
 `package.xml`, README).
@@ -380,3 +389,22 @@ The workbench has two parts, never to be mixed:
   0.0000; class II 4V 3301 solids, 0.0000 over 12,416; saved and reopened.
   `fc_frame_gui.py` under xvfb: six pictures, all looked at (copies in
   `docs/images/frame_*.png`).
+
+### Step 5 (2026-12-08): welded hubs, sticks, the extended dome
+
+- Strap tube hubs are one weldment: a strap's inner end used to stop at the
+  tube's circumradius, which left its outer corner off the round tube
+  (David: "the hub metal sections do not join with the center?"). Now every
+  end corner is inside the tube wall (`StrapTube.strap_root`), and FreeCAD
+  fuses tube and straps per hub, then drills them.
+- Sticks on small printed hubs: presets with 25 mm dowels (3V 5/8, 4 m) and
+  34 x 34 sticks (2V, 3 m); each sleeve has a hole for one wood screw
+  (`ScrewHole`, 4.5 mm). `Export printed hubs` works on a framework: one STL
+  per hub type, standing on its axis, named with the count.
+- The extended dome (David's name for the type): `BaseRow` (none, tangent,
+  cylinder) and `WallHeight` on DomeFrame; preset "Extended dome, 8.2 m
+  plan". Its frame is the house's frame from the framework side.
+- Surveys: `docs/patents.md`, `docs/dome-like-structures.md`.
+- A treehouse workbench, FreeCAD-Canopy, was started next to this one
+  (David's idea, 2026-12-08), with its facts in its own docs.
+

@@ -139,24 +139,34 @@ class CutListCommand:
 class ExportHubsCommand(CutListCommand):
     def GetResources(self):
         return {"Pixmap": ICON, "MenuText": "Export printed hubs",
-                "ToolTip": "For a strut dome: one STL per printed hub type, each standing on its axis "
-                "and named with how many to print"}
+                "ToolTip": "For a strut dome or framework on printed hubs: one STL per hub type, "
+                "each standing on its axis and named with how many to print"}
 
     def IsActive(self):
+        f = _selected_frame()
+        if f is not None:
+            return str(f.Connector) == "printed"
         d = self._dome()
         return d is not None and str(d.Construction) == "struts"
 
     def Activated(self):
         from PySide import QtGui
         from . import geometry
-        dome = self._dome()
-        _, model = geometry.build_shapes(features.spec_of(dome))
-        start = os.path.dirname(dome.Document.FileName or os.path.expanduser("~/x"))
+        frame = _selected_frame()
+        owner = frame if frame is not None else self._dome()
+        start = os.path.dirname(owner.Document.FileName or os.path.expanduser("~/x"))
         folder = QtGui.QFileDialog.getExistingDirectory(Gui.getMainWindow(), "Folder for the hub STL files",
                                                         start)
-        if folder:
+        if not folder:
+            return
+        if frame is not None:
+            from . import frame_features as FF
+            _, fw = FF.build_cached(FF.spec_of(frame))
+            paths = FF.export_hubs(fw, folder)
+        else:
+            _, model = geometry.build_shapes(features.spec_of(owner))
             paths = geometry.export_hubs(model, folder)
-            App.Console.PrintMessage(f"Wrote {len(paths)} hub files to {folder}\n")
+        App.Console.PrintMessage(f"Wrote {len(paths)} hub files to {folder}\n")
 
 
 Gui.addCommand("Dome_House", DomeHouseCommand())

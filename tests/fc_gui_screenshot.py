@@ -36,6 +36,8 @@ try:
 
     log("GuiUp", App.GuiUp)
     Gui.activateWorkbench("DomeWorkbench")
+    # Pictures without the navigation cube (this is the throwaway test home).
+    App.ParamGet("User parameter:BaseApp/Preferences/View").SetBool("ShowNaviCube", False)
     log("workbench", Gui.activeWorkbench().name())
     doc = App.newDocument("DomeGui")
     Gui.runCommand("Dome_House")

@@ -52,9 +52,16 @@ def test_strap_tube_geometry(name):
                 ys = [sg * V.dot(k1, x) for x in st.verts]
                 assert min(ys) == pytest.approx(sp.width / 2, abs=1e-6)
                 assert max(ys) == pytest.approx(sp.width / 2 + sp.strap.strap_thickness, abs=1e-6)
-                # The strap's inner end reaches the tube's circumradius (welded there).
+                # The strap's whole inner end lies inside the tube (welded
+                # there): every end corner is closer to the axis than the
+                # tube's flat faces.
                 rr = F.radial_out(d, v, e)
-                assert min(V.dot(rr, V.sub(x, p)) for x in st.verts) == pytest.approx(r_tube, abs=1e-6)
+                r_in = r_tube * math.cos(math.pi / 24)
+                ends = [x for x in st.verts if V.dot(rr, V.sub(x, p)) < hub.strap_root(v) + 1e-6]
+                assert len(ends) == 4
+                for x in ends:
+                    r = V.sub(x, p)
+                    assert V.length(V.sub(r, V.mul(a, V.dot(r, a)))) < r_in
 
 
 def test_crowded_hubs_get_a_larger_tube():
@@ -96,3 +103,29 @@ def test_wrong_connector_for_the_system_is_refused():
         F.build(F.Spec(system="struts", connector="tube hubs"))
     with pytest.raises(ValueError):
         F.build(F.Spec(system="panels", connector="strap tube"))
+
+
+def test_printed_hubs_for_sticks_have_a_screw_hole_per_socket():
+    dp = g.DomeParams(radius=2000, wall_extension=0)
+    fw = F.build(F.Spec(dome=dp, connector="printed", section="round", width=25, depth=25))
+    d = fw.dome
+    for v in range(len(d.verts)):
+        holes = [c for c in fw.sockets[v] if c.tag[0] == "screw hole"]
+        assert len(holes) == d.valence(v)
+    fw = F.build(F.Spec(dome=dp, connector="printed", width=25, depth=25,
+                        printed=F.PrintedParams(screw=0)))
+    assert not any(c.tag[0] == "screw hole" for cs in fw.sockets.values() for c in cs)
+    rows = F.hub_rows(fw)
+    assert sum(r["count"] for r in rows) == len(d.verts)
+    assert all(r["print"].endswith(".stl") for r in rows)
+
+
+def test_extended_dome_frame_wall_row_on_a_cylinder_without_overlap():
+    from overlap_util import overlaps
+    dp = g.DomeParams(radius=4166, wall_extension=0, wall_mode="cylinder", wall_height=2650)
+    fw = F.build(F.Spec(dome=dp, system="panels", connector="tube hubs"))
+    d = fw.dome
+    assert len(d.faces) == 105 and len(d.floor_polygon) == 15
+    assert 2 * max(math.hypot(x, y) for x, y in d.floor_polygon) == pytest.approx(8200, abs=5)
+    assert not fw.warnings
+    assert overlaps([q for v in fw.parts.values() for q in v]) == []
