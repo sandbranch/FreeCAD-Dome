@@ -32,7 +32,7 @@ def _sphere_for_plan(plan):
 # value from the one before.
 _BASE = dict(Frequency=3, BaseRing=5, WallExtension=0, WallHeight=0, WallMode="tangent",
              Polyhedron="icosahedron", Subdivision="I", Construction="panels",
-             Connection="tube hubs", Rip="bevel", Lumber="2x6 (38 x 140)", Extensions=[], Dormers=[],
+             Connection="tube hubs", Rip="auto", Lumber="2x6 (38 x 140)", Extensions=[], Dormers=[],
              Cupola=False, Loft=False, Stair=False, Roof=False, Insulation=False, Foundation=True,
              DefaultGlazing=False)
 _HOUSE = dict(_BASE, WallMode="cylinder", WallHeight=2650, Extensions=[0], Cupola=True, Loft=True,
@@ -46,13 +46,13 @@ PRESETS = {
     # plan 9.46 m across, so the sizes are read as plan widths here.
     "Dome house, 8.2 m": dict(_HOUSE, Diameter=_sphere_for_plan(8200)),
     "Dome house, 9.5 m": dict(_HOUSE, Diameter=_sphere_for_plan(9500)),
-    # 2x10 is 235 deep: a rip at the bevel would leave edges 7 mm thin, so
-    # these boards stay square (Rip = square) and the V between them is packed.
-    "Dome house, 11 m": dict(_HOUSE, Diameter=_sphere_for_plan(11000), Lumber="2x10 (38 x 235)",
-                             Rip="square"),
+    # 2x10 is 235 deep: a rip at the steepest bevel would leave edges 7 mm
+    # thin. Rip = auto (every preset) rips only the boards that keep 40 % of
+    # their thickness and leaves the rest square, the V between them packed.
+    "Dome house, 11 m": dict(_HOUSE, Diameter=_sphere_for_plan(11000), Lumber="2x10 (38 x 235)"),
     # The 3/8 dome's lowest panels lean in, so its sole plates bevel 17 degrees:
-    # a rip would leave 2x4 10 mm thin. Square boards, packed, as for 11 m.
-    "3V 3/8 dome, 6 m": dict(_BASE, Diameter=6000, BaseRing=4, Lumber="2x4 (38 x 89)", Rip="square"),
+    # a rip would leave 2x4 10 mm thin, so those stay square under auto.
+    "3V 3/8 dome, 6 m": dict(_BASE, Diameter=6000, BaseRing=4, Lumber="2x4 (38 x 89)"),
     "2V hemisphere, 5 m": dict(_BASE, Diameter=5000, Frequency=2, BaseRing=3, Lumber="2x4 (38 x 89)"),
     "4V hemisphere, 10 m": dict(_BASE, Diameter=10000, Frequency=4, BaseRing=6, Loft=True,
                                 Lumber="2x6 (38 x 140)"),
@@ -126,8 +126,15 @@ class Dome:
              "or panels bolted to each other", CONNECTIONS, "tube hubs")
         enum("Mating", "Frame", "Inner edges: boards meet on the plane halving the two panels "
              "(tube hubs only), or on the radial plane", ("bisector", "radial"), "bisector")
-        enum("Rip", "Frame", "bevel: rip each board's mating face to meet its neighbour flat; "
-             "square: no rip, a V gap stays between neighbours", RIPS, "bevel")
+        enum("Rip", "Frame", "auto: rip each board that keeps RipMinimum of its thickness, the rest "
+             "square; bevel: rip every board's mating face to meet its neighbour flat; "
+             "square: no rip, a V gap stays between neighbours", RIPS, "auto")
+        if list(obj.getEnumerationsOfProperty("Rip")) != list(RIPS):   # saved before auto existed
+            keep = str(obj.Rip)
+            obj.Rip = list(RIPS)
+            obj.Rip = keep
+        add("App::PropertyPercent", "RipMinimum", "Frame",
+            "Rip = auto: rip a board only if its thin edge keeps this much of its thickness", 40)
         add("App::PropertyLength", "TubeDiameter", "Frame", "Hub tube", 114.3)
         add("App::PropertyLength", "ConnectorRadius", "Frame", "Hub plate, centre to corner", 110)
         add("App::PropertyBool", "BoltHoles", "Frame", "Drill the bolt holes through boards and arms", True)
@@ -251,7 +258,7 @@ def spec_of(obj):
         frame=FrameParams(thickness=v(obj.BoardThickness), depth=v(obj.BoardDepth),
                           sheathing=v(obj.Sheathing), hub_radius=v(obj.ConnectorRadius),
                           connection=str(obj.Connection), mating=str(obj.Mating), rip=str(obj.Rip),
-                          tube_diameter=v(obj.TubeDiameter)),
+                          rip_min=int(obj.RipMinimum) / 100, tube_diameter=v(obj.TubeDiameter)),
         loft=LoftParams(enabled=bool(obj.Loft), height=v(obj.LoftHeight), beams=int(obj.LoftBeams),
                         beam_spacing=v(obj.BeamSpacing), beam_width=v(obj.BeamWidth),
                         beam_depth=v(obj.BeamDepth), column=v(obj.ColumnSize),

@@ -1,4 +1,5 @@
 import math
+import pytest
 
 from freecad.dome import framing as fr, geodesic as g, interior as it, model as M
 from freecad.dome import vec as V
@@ -70,7 +71,8 @@ def test_boards_never_need_wider_stock():
     that anywhere, and its thin edge is reported."""
     for dp in (g.DomeParams(), g.DomeParams(radius=4162, wall_mode="cylinder", wall_height=2650)):
         d = g.build_dome(dp)
-        for fp in (fr.FrameParams(), RADIAL, fr.FrameParams(rip="square")):
+        for fp in (fr.FrameParams(), RADIAL, fr.FrameParams(rip="square"), fr.FrameParams(rip="bevel"),
+                   fr.FrameParams(rip="auto", depth=235)):
             p = fr.Panels(d, fp)
             for f in range(len(d.faces)):
                 for e in p.face_edges(f):
@@ -199,3 +201,28 @@ def test_spec_key_changes_with_values():
     assert a.key() == b.key()
     b.wings.positions = [0, 2]
     assert a.key() != b.key()
+
+
+@pytest.mark.parametrize("dp, depth, n_square", [
+    (g.DomeParams(radius=4162, wall_mode="cylinder", wall_height=2650), 140, 0),
+    (g.DomeParams(radius=5584, wall_mode="cylinder", wall_height=2650), 235, 280),
+    (g.DomeParams(radius=3000, base_ring=4, wall_extension=0), 89, 10),
+], ids=["8.2 m 2x6", "11 m 2x10", "3/8 2x4"])
+def test_auto_rip_keeps_every_thin_edge(dp, depth, n_square):
+    """Rip = auto rips a board only where its thin edge keeps rip_min of the
+    stock; the rest stay square at full thickness. Measured: the 2x6 house
+    rips everything, the 2x10 house only bevels under about 5.5 degrees, the
+    3/8 dome everything but its ten sole plates."""
+    d = g.build_dome(dp)
+    fp = fr.FrameParams(depth=depth, rip="auto")
+    p = fr.Panels(d, fp)
+    boards = [(f, e) for f in range(len(d.faces)) for e in p.face_edges(f)]
+    assert min(p.thin_edge(f, e) for f, e in boards) >= fp.rip_min * fp.thickness - 1e-9
+    square = [(f, e) for f, e in boards if not p.ripped(f, e)]
+    assert len(square) == n_square
+    bevel = fr.Panels(d, fr.FrameParams(depth=depth, rip="bevel"))
+    for f, e in boards:
+        if p.ripped(f, e):
+            assert p.thin_edge(f, e) == bevel.thin_edge(f, e)
+        else:
+            assert p.thin_edge(f, e) == fp.thickness

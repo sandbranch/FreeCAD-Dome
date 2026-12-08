@@ -14,7 +14,8 @@ DOMES = {
 
 @pytest.mark.parametrize("dome", list(DOMES))
 @pytest.mark.parametrize("fp", [fr.FrameParams(), fr.FrameParams(connection="hub plates"),
-                                fr.FrameParams(rip="square")], ids=["tubes", "mitres", "square"])
+                                fr.FrameParams(rip="square"), fr.FrameParams(rip="auto", depth=235)],
+                         ids=["tubes", "mitres", "square", "auto 2x10"])
 def test_every_board_rebuilds_from_its_saw_settings(dome, fp):
     d = g.build_dome(DOMES[dome])
     p = fr.Panels(d, fp)

@@ -119,12 +119,16 @@ the exact board: they match for all of them. What it found:
 - Hub plates instead mitre the boards into the corners at about 60 degrees,
   past a mitre saw's range: those boards need a band saw or a jig, and the
   cut list says so.
-- A 2x10 ripped at the bevel would be 7 mm thin at its inner edge. So the
-  11 m house uses **Rip = square**: boards stay unripped and the V between
-  the two boards of an edge is packed. The 3V 3/8 dome does the same: its
-  lowest panels lean in, so its 2x4 sole plates would bevel 17 degrees down
-  to 10 mm. The Dome warns when a rip leaves an edge under 40 % of the
-  stock thickness.
+- **Rip = auto** (the default) rips a board only where its thin edge keeps
+  `RipMinimum` (40 %) of the stock thickness; the others stay square, and
+  the V between them and their neighbour is packed. A ripped and a square
+  board can share an edge. On the 8.2 m house in 2x6 every board is ripped.
+  A 2x10 ripped at the steepest bevel would be 7 mm thin, so on the 11 m
+  house only the 35 boards under about 5.5 degrees are ripped and 280 stay
+  square. On the 3V 3/8 dome the lowest panels lean in, so its ten 2x4 sole
+  plates would bevel 17 degrees down to 10 mm: those stay square.
+  **Rip = bevel** rips every board, and the Dome warns when an edge goes
+  under 40 %; **Rip = square** rips none.
 
 ### How parts are kept apart
 
@@ -152,8 +156,8 @@ half-spaces, in the pure tests, and with OCCT booleans in FreeCAD.
 | --- | --- | --- | --- | --- |
 | Dome house, 8.2 m | 3V 5/8, 105 triangles | 8.20 m | 6.10 m | 2x6, 51.3 m² ground floor, 27 board types |
 | Dome house, 9.5 m | 3V 5/8 | 9.50 m | 6.65 m | 2x6, 68.8 m² |
-| Dome house, 11 m | 3V 5/8 | 11.00 m | 7.28 m | 2x10, Rip = square, 92.3 m² |
-| 3V 3/8 dome, 6 m | 3V, 75 triangles | 5.91 m | 2.49 m | 2x4, Rip = square |
+| Dome house, 11 m | 3V 5/8 | 11.00 m | 7.28 m | 2x10, Rip = auto, 92.3 m² |
+| 3V 3/8 dome, 6 m | 3V, 75 triangles | 5.91 m | 2.49 m | 2x4, Rip = auto |
 | 2V hemisphere, 5 m | 2V, 40 triangles | 5.00 m | 2.50 m | 2x4 |
 | 4V hemisphere, 10 m | 4V, 160 triangles | 10.00 m | 5.00 m | 2x6, loft |
 | Class II 4V dome, 8 m | class II 4V, 120 triangles | 8.38 m | 4.70 m | 2x6 |

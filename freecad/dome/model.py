@@ -163,7 +163,7 @@ def build(spec=None):
     n_thin = sum(1 for x in thin if x < 0.4 * t)
     if n_thin:
         warnings.append(f"{n_thin} boards rip to under {0.4 * t:.0f} mm at their thin edge "
-                        f"(thinnest {min(thin):.0f} mm): set Rip to square (no rip, a V gap to pack) or use thicker stock")
+                        f"(thinnest {min(thin):.0f} mm): set Rip to auto or square (no rip, a V gap to pack) or use thicker stock")
 
     # Connectors, with the cupola's share lifted or doubled.
     for q in panels.connectors():

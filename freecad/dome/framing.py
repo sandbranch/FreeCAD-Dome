@@ -74,11 +74,13 @@ class FrameParams:
     bolt_end: float = 150.0         # bolted panels: first bolt from the hub
     insulation: float = 20.0        # insulation held back this far from the boards (room for hardware)
     mating: str = "bisector"        # inner edges: "bisector" of the two panels or "radial" plane
-    rip: str = "bevel"              # "bevel": rip the mating face; "square": no rip, a V gap
+    rip: str = "auto"               # "bevel": rip every mating face; "square": no rip, a V gap;
+                                    # "auto": rip each board whose thin edge keeps rip_min
+    rip_min: float = 0.4            # auto: least thin edge, as a fraction of thickness
 
 
 CONNECTIONS = ("tube hubs", "hub plates", "bolted panels", "none")
-RIPS = ("bevel", "square")
+RIPS = ("auto", "bevel", "square")
 
 
 LUMBER = {"2x6 (38 x 140)": (38.0, 140.0), "2x10 (38 x 235)": (38.0, 235.0),
@@ -382,14 +384,25 @@ class Panels:
         the panel, ``thickness`` (plus ``extra``) in from the edge line."""
         sv = self.inward(f, e)
         return Plane(sv, V.dot(sv, self.dome.verts[e[0]]) + self._front(f, e) + self.fp.thickness
-                     - (0.0 if self.fp.rip == "square" else max(0.0, self._widening(f, e))) + extra)
+                     - (max(0.0, self._widening(f, e)) if self.ripped(f, e) else 0.0) + extra)
 
     def _front(self, f, e):
         """Square boards: how far in from the edge line the board's front face
         stands, so the whole board stays on its own side of the mating plane."""
-        if self.fp.rip != "square":
+        if self.ripped(f, e):
             return 0.0
         return max(0.0, -self._widening(f, e))
+
+    def ripped(self, f, e):
+        """Whether face f's board on edge e is ripped at the bevel (else square).
+        Either way the board stays on its own side of the mating plane, so a
+        ripped and a square board can share an edge."""
+        rip = self.fp.rip
+        if rip == "square":
+            return False
+        if rip == "bevel":
+            return True
+        return self.fp.thickness - abs(self._widening(f, e)) >= self.fp.rip_min * self.fp.thickness - 1e-9
 
     def front(self, f, e):
         """Square boards: the half-space behind the board's square front face."""
@@ -499,7 +512,7 @@ class Panels:
         inner = out.flipped(fp.depth)                # n . x >= d - depth
         m = self.mating(f, e)
         planes = [out, inner, m, self.back(f, e), self.floor]
-        if fp.rip == "square":
+        if not self.ripped(f, e):
             planes.append(self.front(f, e))
         others = [x for x in self.face_edges(f) if x != e]
         planes += [self.radial(f, x) for x in others]
@@ -516,7 +529,7 @@ class Panels:
 
     def thin_edge(self, f, e):
         """The board's thickness at its thin edge (the rip takes it from there)."""
-        if self.fp.rip == "square":
+        if not self.ripped(f, e):
             return self.fp.thickness
         return self.fp.thickness - abs(self._widening(f, e))
 

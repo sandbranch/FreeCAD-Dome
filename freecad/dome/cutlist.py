@@ -34,9 +34,9 @@ def board_rows(model):
                         for end in (s["ends"] and fwd[::-1]))
             ends = min(fwd, rev)
             c[(d.edge_class[e], d.face_class[f], round(s["length"], 0), round(s["bevel"], 1),
-               round(s["thin"], 0), s["full_at"], s["stance"], s["on_mitre_saw"], ends)] += 1
+               round(s["thin"], 0), s["full_at"], s["ripped"], s["stance"], s["on_mitre_saw"], ends)] += 1
     rows = []
-    for (edge, face, length, bevel, thin, full_at, stance, ok, ends), n in sorted(c.items()):
+    for (edge, face, length, bevel, thin, full_at, ripped, stance, ok, ends), n in sorted(c.items()):
         texts = []
         for k, end in enumerate(ends):
             parts = []
@@ -47,7 +47,7 @@ def board_rows(model):
             texts.append(" + ".join(parts))
         rows.append({"count": n, "edge": edge, "panel": face, "length_mm": int(length),
                      "rip_bevel_deg": bevel, "thin_edge_mm": int(thin), "full_thickness_at": full_at,
-                     "stance": stance, "saw": "mitre saw" if ok else "band saw or jig",
+                     "ripped": ripped, "stance": stance, "saw": "mitre saw" if ok else "band saw or jig",
                      "end1": texts[0], "end2": texts[1]})
     return rows
 
@@ -199,17 +199,20 @@ def report_text(model):
     rows = board_rows(model)
     if rows:
         fp = model.panels.fp
-        how = ("Rip the mating face at the bevel; the board keeps its full thickness at one face."
-               if fp.rip != "square" else "Square boards, no rip: a V gap stays between neighbours.")
+        how = {"bevel": "Rip the mating face at the bevel; the board keeps its full thickness at one face.",
+               "square": "Square boards, no rip: a V gap stays between neighbours.",
+               "auto": f"Boards whose thin edge keeps {fp.rip_min * 100:.0f} % of the stock are ripped "
+                       "at the bevel (full thickness at one face); the rest stay square, with a V gap "
+                       "to pack."}[fp.rip]
         out += ["", f"Frame boards from {fp.thickness:.0f} x {fp.depth:.0f} stock (two per inner edge, "
                 f"one per panel). {how} Lengths run along the arris of the outside face and the "
                 "back face. Stance flat: board on its back face, outside face to the fence; on edge: "
                 "board on its outside face, back face to the fence."]
     for r in rows:
+        rip = (f"rip {r['rip_bevel_deg']} deg (thin edge {r['thin_edge_mm']} mm, full at the "
+               f"{r['full_thickness_at']})" if r["ripped"] else "square, no rip")
         out.append(f"  {r['count']:3d} x {r['length_mm']} mm  edge {r['edge']} of panel {r['panel']}: "
-                   f"rip {r['rip_bevel_deg']} deg (thin edge {r['thin_edge_mm']} mm, full at the "
-                   f"{r['full_thickness_at']}), {r['stance']} on a {r['saw']}; "
-                   f"end 1 {r['end1']}; end 2 {r['end2']}")
+                   f"{rip}, {r['stance']} on a {r['saw']}; end 1 {r['end1']}; end 2 {r['end2']}")
     mem = member_rows(model)
     if mem:
         out += ["", "Opening members (headers and trimmers round the wing openings; cut to fit):"]

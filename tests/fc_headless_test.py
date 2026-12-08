@@ -59,8 +59,8 @@ try:
     dome.Dormers = [10, 31]
     dome.LoftBeams = 5
     doc.recompute()
-    log.check(abs(dome.BoardDepth.Value - 235) < 1e-9 and dome.Rip == "square",
-              "11 m preset: 2x10, square boards")
+    log.check(abs(dome.BoardDepth.Value - 235) < 1e-9 and dome.Rip == "auto",
+              "11 m preset: 2x10, auto rip")
     log.check(not any(o.State and "Invalid" in o.State for o in doc.Objects), "nothing invalid after edit")
     log("counts", {p.Kind: p.Count for p in features.parts_of(dome)})
     log.check(list(dome.Warnings) == [], f"no warnings {list(dome.Warnings)}")

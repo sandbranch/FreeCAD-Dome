@@ -230,10 +230,10 @@ dihedral, at most 7.7 degrees on the house); radial mating otherwise.
   1.9 degrees (limits 50 and 45). Hub-plate corners need about 60 degree
   mitres: band saw or jig.
 - The rip is the board's full depth (140 or 235 mm): a band saw cut.
-- 2x10 ripped at the bevel goes to 7 mm, so the 11 m preset is
-  `Rip = square`. The 3V 3/8 preset too: its floor ring leans in and its 2x4
-  sole plates would bevel 17.2 degrees to 10 mm. The Dome warns under 40 %
-  of stock thickness.
+- 2x10 ripped at the bevel goes to 7 mm, and the 3V 3/8 dome's 2x4 sole
+  plates (its floor ring leans in) bevel 17.2 degrees to 10 mm. Both were
+  `Rip = square` in step 2; since step 3 every preset is `Rip = auto` (below).
+  `Rip = bevel` warns under 40 % of stock thickness.
 - Board types: 27 on each house (cut list rows are canonical over reading a
   board from either end).
 
@@ -264,7 +264,25 @@ house build went from 21 s to 1.9 s.
 
 - Try the saw settings on a real saw (David).
 - Membranes; interior walls and finishes.
-- A per-board rip choice (rip where the edge stays thick, square elsewhere)
-  instead of the all-or-nothing `Rip`.
 - Photos or a showroom visit for eaves height, cupola size and colours.
 - License: LGPL-2.1-or-later, copied from Knut; confirm.
+
+### Step 3 (2026-12-08): rip per board
+
+`Rip = auto` (the new default, every preset) rips a board only if its thin
+edge keeps `rip_min` (`RipMinimum`, 40 %) of the stock; the rest stay square
+(`Panels.ripped(f, e)`, the one place that decides). This is safe because
+each board, ripped or square, stays on its own side of the shared mating
+plane, so a mixed edge cannot overlap. Measured: 8.2 m in 2x6 rips all 315
+boards; 11 m in 2x10 rips 35 and leaves 280 square (bevels over about 5.5
+degrees); 3V 3/8 in 2x4 leaves only its 10 sole plates square. Cut list rows
+say "square, no rip" where it applies; both houses keep 27 board types.
+Documents saved before step 3 get "auto" added to their Rip list on restore
+and keep their own value.
+
+Verified: `python3 -m pytest tests` 89 passed (exact overlap on the 11 m 2x10
+and 3/8 2x4 auto domes; every auto 2x10 board rebuilds from its saw
+description). FreeCAD 26.3 headless: the 8.2 m house 0.0000 mm3 over 41,570
+pairs; the 11 m house (auto, three wings, two dormers, five beams) 3066 valid
+solids, 0.0000 mm3 over 42,748 pairs; every other preset valid without
+warnings.

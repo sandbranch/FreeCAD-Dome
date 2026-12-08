@@ -85,7 +85,7 @@ def board_saw(panels, f, e):
     """The saw description of one board (see the module text)."""
     poly = panels.board(f, e)
     fr = board_frame(panels, f, e)
-    if panels.fp.rip == "square":
+    if not panels.ripped(f, e):
         m = _local_plane(panels.front(f, e), fr)
     else:
         m = _local_plane(panels.mating(f, e), fr)
@@ -133,7 +133,7 @@ def board_saw(panels, f, e):
                          "at": c["x"] - x0, "area": c["area"], "_q": c["_q"]})
         out.append(cuts)
     return {"length": out[1][0]["at"], "x0": x0, "bevel": bevel, "full_at": full_at,
-            "thin": panels.thin_edge(f, e), "back_y": yb, "front_y": front_y, "ends": out, "stance": use,
+            "ripped": panels.ripped(f, e), "thin": panels.thin_edge(f, e), "back_y": yb, "front_y": front_y, "ends": out, "stance": use,
             "on_mitre_saw": stance is not None,
             "compound": any(len(c) > 1 for c in out), "mating": m}
 

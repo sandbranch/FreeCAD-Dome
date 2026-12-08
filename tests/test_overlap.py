@@ -24,6 +24,12 @@ def case(name):
     elif name == "house 11 m square, 5 beams":
         s = M.Spec(dome=g.DomeParams(radius=5584, wall_mode="cylinder", wall_height=2650))
         s.frame.depth, s.frame.rip, s.loft.beams = 235, "square", 5
+    elif name == "house 11 m auto rip":
+        s = M.Spec(dome=g.DomeParams(radius=5584, wall_mode="cylinder", wall_height=2650))
+        s.frame.depth, s.frame.rip = 235, "auto"     # ripped and square boards side by side
+    elif name == "3/8 auto rip":
+        s = M.Spec(dome=g.DomeParams(radius=3000, base_ring=4, wall_extension=0))
+        s.frame.depth, s.frame.rip, s.loft.enabled = 89, "auto", False   # square sole plates
     elif name == "tangent house, hub plates":
         s = M.Spec()
         s.frame.connection = "hub plates"
@@ -53,7 +59,7 @@ def case(name):
     return s
 
 
-CASES = ["house", "house 11 m square, 5 beams", "tangent house, hub plates", "class II", "octahedral",
+CASES = ["house", "house 11 m square, 5 beams", "house 11 m auto rip", "3/8 auto rip", "tangent house, hub plates", "class II", "octahedral",
          "sphere", "2V bolted panels", "3/8 hub plates", "struts 3V", "struts 2V round"]
 
 
