@@ -4,7 +4,7 @@
   <description>Geodesic timber dome houses</description>
   <version>0.1.0</version>
   <date>2026-12-08</date>
-  <maintainer email="david@katalystnord.com">David</maintainer>
+  <maintainer email="sandquist@gmail.com">David</maintainer>
   <license file="LICENSE">LGPL-2.1-or-later</license>
   <url type="repository" branch="main">https://github.com/sandbranch/FreeCAD-Dome.git</url>
   <icon>freecad/dome/resources/icons/dome.svg</icon>
