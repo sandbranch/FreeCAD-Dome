@@ -158,15 +158,113 @@ and DEE); I claimed they did at first, and a test proved it wrong.
 - `pkill -f <pattern>` from a Bash tool call kills the tool's own shell
   (exit 144). Use `timeout` on the run instead.
 
-**Open for step 2:**
+- 1.1.4 runs from the official AppImage, extracted (not mounted) into the
+  session scratchpad: `FreeCAD_1.1.4-Linux-x86_64-py311.AppImage
+  --appimage-extract`, then `squashfs-root/AppRun freecadcmd <script>`.
+  `DOME_TEST_OUT` points the FreeCAD tests at another output folder, so two
+  versions can run at once without overwriting each other's logs.
 
-- Headers and trimmers around wing openings, instead of cut boards.
-- Roof covering (shingles), the ventilation cavity, insulation layers.
-- A real connector design: BESS's is unpublished; choose between a hub plate
-  and panel-to-panel bolting.
-- Spiral staircase; doors and windows in wings; triangular dormers.
-- Saw-setup check of the end mitre/tilt convention against a real compound
-  mitre saw.
-- A look at BESS DOME photos (showroom visit or brochure via request.html)
-  to set the wall extension, cupola and colours from evidence.
+### Step 2 done (2026-12-08): the step 1 open list, all seven items
+
+David pasted the list and said "please just run with it!".
+
+**Evidence (item 7).** R.C.CORE's own patents fill most of what the web
+pages leave out (read by a research subagent; the numbers are in the code
+docstrings where each is used):
+
+- JP2007291730A: the lowest row stands on a cylinder of 0.985 R, about
+  2.6 m high, and "about 9.5 m" is the plan diameter. So the three sizes are
+  plan widths: the house presets solve the sphere for the plan
+  (`features._sphere_for_plan`), with `WallMode = cylinder`,
+  `WallHeight = 2650`.
+- JP2007291730A, JPH06240760A: the connector is a steel tube on the hub
+  axis with a flat arm welded on per edge, both boards of an edge bolted to
+  one arm with two bolts; an anchor bolt at base hubs.
+- JP2014066113A/114A: square glulam column, at most five beams 72 degrees
+  apart (3, 4 or 5 beams leave voids of 216, 144, 72 degrees), column top at
+  the top of the lowest row, plywood on joists.
+- JP5799477B2: the cupola is the five apex triangles raised on five walls.
+- JP2009235837A: a triangular-pyramid bay window (the dormer).
+- JP2013133585A, JP2014066112A: outer skin, membrane, outer face, vented
+  cavity, insulation. Shingles, non-combustible, dark grey.
+- Still not found: eaves height, cupola size, column size, layer
+  thicknesses, colours. Photos still unread (fetches give text only).
+
+**What was built:**
+
+1. Connectors (`framing.py`): `Connection` = tube hubs (default), hub
+   plates, bolted panels, none. Tube hubs: a 24-gon tube, horizontal radial
+   at floor hubs (vertical tubes there gave 71 degree tilts); arms against
+   the owner panel's board, capped at the edge midpoint; bolts placed by
+   washer clearance at the real head and nut centres, axis square to the
+   mating plane; holes drilled in FreeCAD (boards, arms, and the bolt's own
+   nut and head). Struts with printed hubs are a second construction
+   (`struts.py`, `Construction = struts`): one global `reach`, core plus
+   sleeves, socket cavities, hub types by signature up to rotation, STL
+   export (`Dome_ExportHubs`).
+2. Headers and trimmers (`openings.opening_members`): members in the band
+   round each wing void, mitred where void faces meet; the frame layer is cut
+   by the void grown by `HeaderThickness`, outer layers by the void itself.
+3. Roof (`roof.py`): battens (none on floor edges, stopped short of hubs),
+   roof boards, roofing; insulation in the frame layer.
+4. Wing doors and side windows, dormers (`openings.dormer_parts`, inside the
+   triangle's own cone), spiral stair in the loft void, cupola walls.
+5. Octahedron base, class II subdivision (lattice points plus convex hull),
+   whole spheres (`base_ring` = last ring), `Dome.closed`.
+6. Saw check (`saw.py`): see below.
+7. Evidence: above.
+
+**Board model, changed in step 2:** one rip per board (trapezoid section):
+the mating face ripped, the back face square, full stock thickness at one
+face, `_widening` keeps every board inside stock width. Parallelogram boards
+(the step 1 model) cannot be cut from 38 mm stock. With tube hubs the two
+boards of an edge meet on the bisector of the panels (bevel = half the
+dihedral, at most 7.7 degrees on the house); radial mating otherwise.
+`Rip = square` leaves boards unripped with a V gap to pack.
+
+**Saw check findings (measured):**
+
+- Every board of every tested dome rebuilds exactly from its saw
+  description alone (`saw.rebuild`, `test_saw.py`).
+- Tube hubs keep every house board on a mitre saw: max mitre 12.2, max tilt
+  1.9 degrees (limits 50 and 45). Hub-plate corners need about 60 degree
+  mitres: band saw or jig.
+- The rip is the board's full depth (140 or 235 mm): a band saw cut.
+- 2x10 ripped at the bevel goes to 7 mm, so the 11 m preset is
+  `Rip = square`. The 3V 3/8 preset too: its floor ring leans in and its 2x4
+  sole plates would bevel 17.2 degrees to 10 mm. The Dome warns under 40 %
+  of stock thickness.
+- Board types: 27 on each house (cut list rows are canonical over reading a
+  board from either end).
+
+**Exactness:** `convex()` clips a big cube plane by plane, solving each new
+vertex exactly from three planes, with duplicate planes aliased (duplicates
+made it blow up and hang). `convex_slow` is the reference, matched on 600
+sampled parts. `Panels.inner_planes(z0, z1)` limits the loft's planes; the
+house build went from 21 s to 1.9 s.
+
+**Verification (2026-12-08):**
+
+- `python3 -m pytest tests`: 80 passed. Exact pairwise overlap on 10 domes
+  (`test_overlap.py`, allowed pairs in `overlap_util.py`), saw rebuilds,
+  convex against the reference, struts, class II and octahedral counts.
+- FreeCAD headless (26.3 Flatpak and 1.1.4 AppImage): the 8.2 m house,
+  3067 solids, zero OCCT interference over about 41,600 pairs; the 11 m
+  house with three wings, two dormers and five beams, 3066 solids, zero over
+  42,529 pairs; every other preset valid without warnings; strut presets
+  checked and their hubs exported as STL.
+- The first FreeCAD run found 1128 shank-in-nut overlaps that the pure test
+  allows by tag but OCCT cannot tell apart: nuts and heads are now drilled
+  by their own shank, so no exception list is needed in FreeCAD.
+- GUI under xvfb: 11 pictures in `docs/images/`, all looked at. A view after
+  switching presets clipped half the greenhouse: `fitAll()` after each
+  rebuild resets the clipping planes.
+
+**Open:**
+
+- Try the saw settings on a real saw (David).
+- Membranes; interior walls and finishes.
+- A per-board rip choice (rip where the edge stays thick, square elsewhere)
+  instead of the all-or-nothing `Rip`.
+- Photos or a showroom visit for eaves height, cupola size and colours.
 - License: LGPL-2.1-or-later, copied from Knut; confirm.

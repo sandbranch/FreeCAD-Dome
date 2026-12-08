@@ -4,7 +4,7 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "tests", "out")
+OUT = os.environ.get("DOME_TEST_OUT") or os.path.join(ROOT, "tests", "out")
 TOL_VOLUME = 1.0   # mm3
 
 

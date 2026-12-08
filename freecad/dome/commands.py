@@ -19,8 +19,9 @@ class DomeHouseCommand:
     def GetResources(self):
         return {"Pixmap": ICON, "MenuText": "Dome house",
                 "ToolTip": "A 3V 5/8 timber dome house on a 15-sided plan: "
-                "105 framed triangles, the lowest row extended to make the ground floor wall, "
-                "a vented cupola, a loft on a centre column with radial beams, one entrance wing. "
+                "105 framed triangles on tube hubs, the lowest row standing on a cylinder as the "
+                "ground floor wall, a vented roof under shingles, the apex lifted as a cupola, a "
+                "loft on a centre column with a spiral stair, one entrance wing. "
                 "Every value stays editable in the properties"}
 
     def IsActive(self):
@@ -37,8 +38,9 @@ class DomeHouseCommand:
 class NewDomeCommand:
     def GetResources(self):
         return {"Pixmap": ICON, "MenuText": "Dome from a preset",
-                "ToolTip": "Choose a preset (a dome house of 8.2, 9.5 or 11 m, or a plain geodesic "
-                "dome); everything stays editable"}
+                "ToolTip": "Choose a preset: a dome house of 8.2, 9.5 or 11 m, a plain geodesic dome "
+                "(class I or II, icosahedral or octahedral, cut at any ring or a whole sphere), or a "
+                "strut dome with printed hubs; everything stays editable"}
 
     def IsActive(self):
         return True
@@ -93,6 +95,30 @@ class CutListCommand:
                 f.write(cutlist.to_csv(model))
 
 
+class ExportHubsCommand(CutListCommand):
+    def GetResources(self):
+        return {"Pixmap": ICON, "MenuText": "Export printed hubs",
+                "ToolTip": "For a strut dome: one STL per printed hub type, each standing on its axis "
+                "and named with how many to print"}
+
+    def IsActive(self):
+        d = self._dome()
+        return d is not None and str(d.Construction) == "struts"
+
+    def Activated(self):
+        from PySide import QtGui
+        from . import geometry
+        dome = self._dome()
+        _, model = geometry.build_shapes(features.spec_of(dome))
+        start = os.path.dirname(dome.Document.FileName or os.path.expanduser("~/x"))
+        folder = QtGui.QFileDialog.getExistingDirectory(Gui.getMainWindow(), "Folder for the hub STL files",
+                                                        start)
+        if folder:
+            paths = geometry.export_hubs(model, folder)
+            App.Console.PrintMessage(f"Wrote {len(paths)} hub files to {folder}\n")
+
+
 Gui.addCommand("Dome_House", DomeHouseCommand())
 Gui.addCommand("Dome_New", NewDomeCommand())
 Gui.addCommand("Dome_CutList", CutListCommand())
+Gui.addCommand("Dome_ExportHubs", ExportHubsCommand())

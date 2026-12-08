@@ -5,6 +5,7 @@ def test_cutlist_totals():
     m = M.build()
     assert sum(r["count"] for r in cutlist.strut_rows(m)) == 165
     assert sum(r["count"] for r in cutlist.board_rows(m)) == 315
+    assert sum(r["count"] for r in cutlist.connector_rows(m) if r["item"] == "bolt") > 0
     assert sum(r["count"] for r in cutlist.panel_rows(m)) == 105
     assert sum(r["count"] for r in cutlist.hub_rows(m)) == 61
     text = cutlist.report_text(m)

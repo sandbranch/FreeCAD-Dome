@@ -1,0 +1,47 @@
+"""Exact overlap of convex parts in pure Python (shared by the tests)."""
+from freecad.dome import framing as fr
+
+
+def allowed(ta, tb):
+    """Pairs that overlap on purpose: a bolt shank passes through the boards
+    and the arm of its own edge (the FreeCAD layer drills them), and a strut
+    sits in its own hub's socket (the FreeCAD layer cuts the socket)."""
+    for a, b in ((ta, tb), (tb, ta)):
+        if a and b and a[0] == "bolt shank":
+            if b[0] == "board" and b[2] == a[1]:
+                return True
+            if b[0] == "arm" and b[2] == a[1]:
+                return True
+        if a and b and a[0] == "bolt shank" and b[0] in ("bolt head", "bolt nut") and b[1:] == a[1:]:
+            return True
+        if a and b and a[0] in ("header", "trimmer"):
+            return True      # checked in FreeCAD, after the opening is cut back
+        if a and b and a[0] in ("sleeve", "core") and b[0] in ("sleeve", "core") and a[1] == b[1]:
+            return True      # pieces of one printed hub, fused in FreeCAD
+        if a and b and a[0] == "strut" and b[0] in ("sleeve", "core") and b[1] in a[1]:
+            return True
+    return False
+
+
+def overlaps(parts, tol=1e-3):
+    boxes = []
+    for p in parts:
+        xs, ys, zs = zip(*p.verts)
+        boxes.append((min(xs), max(xs), min(ys), max(ys), min(zs), max(zs)))
+    order = sorted(range(len(parts)), key=lambda i: boxes[i][0])
+    bad = []
+    for ii, i in enumerate(order):
+        bi = boxes[i]
+        for j in order[ii + 1:]:
+            bj = boxes[j]
+            if bj[0] >= bi[1]:
+                break
+            if bi[3] <= bj[2] or bj[3] <= bi[2] or bi[5] <= bj[4] or bj[5] <= bi[4]:
+                continue
+            ta, tb = getattr(parts[i], "tag", None), getattr(parts[j], "tag", None)
+            if allowed(ta, tb):
+                continue
+            c = fr.convex(parts[i].planes + parts[j].planes)
+            if c is not None and c.volume > tol:
+                bad.append((c.volume, ta, tb))
+    return bad

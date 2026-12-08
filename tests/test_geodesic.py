@@ -75,4 +75,74 @@ def test_base_ring_range_is_checked():
     with pytest.raises(ValueError):
         g.build_dome(g.DomeParams(base_ring=0))
     with pytest.raises(ValueError):
-        g.build_dome(g.DomeParams(base_ring=9))
+        g.build_dome(g.DomeParams(base_ring=10))
+
+
+# ------------------------------------------------------------------ other domes
+
+def test_class_two_two_v_is_the_pentakis_dodecahedron():
+    """Class II 2V: 60 triangles, 32 hubs. Its two chord factors follow from
+    the icosahedron alone: the angle from a vertex to a neighbouring face
+    centre, and between the centres of neighbouring faces."""
+    verts, faces = g.geodesic_sphere(2, subdivision="II")
+    assert (len(faces), len(verts)) == (60, 32)
+    iv, ifaces = g.icosahedron()
+    cen = [V.unit(V.centroid([iv[i] for i in f])) for f in ifaces]
+    v0 = iv[ifaces[0][0]]
+    a = V.dist(v0, cen[0])
+    nb = [f for f in range(1, 20) if len(set(ifaces[f]) & set(ifaces[0])) == 2][0]
+    b = V.dist(cen[0], cen[nb])
+    assert g.chord_factors(2, subdivision="II") == [round(a, 5), round(b, 5)]
+    assert g.chord_factors(2, subdivision="II") == [0.64085, 0.71364]
+
+
+@pytest.mark.parametrize("freq", [2, 4, 6, 8])
+def test_class_two_counts(freq):
+    """Goldberg-Coxeter (m, m), m = freq / 2: 20 * 3 m**2 triangles."""
+    verts, faces = g.geodesic_sphere(freq, subdivision="II")
+    m = freq // 2
+    assert len(faces) == 60 * m * m
+    assert len(verts) - len(g._edges(faces)) + len(faces) == 2
+
+
+def test_class_two_needs_an_even_frequency():
+    with pytest.raises(ValueError):
+        g.geodesic_sphere(3, subdivision="II")
+
+
+@pytest.mark.parametrize("freq", [1, 2, 3, 4])
+def test_octahedral_spheres(freq):
+    verts, faces = g.geodesic_sphere(freq, polyhedron="octahedron")
+    assert len(faces) == 8 * freq ** 2
+    assert len(verts) == 4 * freq ** 2 + 2
+
+
+@pytest.mark.parametrize("freq", [2, 4])
+def test_octahedral_hemisphere_is_flat(freq):
+    """The octahedron's equator is a ring of hubs at every even frequency."""
+    d = g.build_dome(g.DomeParams(radius=1, frequency=freq, polyhedron="octahedron",
+                                  base_ring=freq, wall_extension=0))
+    assert abs(d.sphere_fraction - 0.5) < 1e-9
+    assert len(d.base) == 4 * freq
+
+
+def test_whole_sphere():
+    d = g.build_dome(g.DomeParams(radius=2000, base_ring=9))
+    assert d.closed and len(d.faces) == 180 and len(d.verts) == 92
+    assert d.base == [] and abs(d.z_floor + 2000) < 1e-9
+    assert len(d.boundary_edges()) == 0
+
+
+def test_cylinder_wall():
+    """R.C.CORE's wall (JP2007291730A): the lowest row on a vertical cylinder
+    of about 0.985 R, the floor ``wall_height`` below the ring above it."""
+    R = 4800.0
+    d = g.build_dome(g.DomeParams(radius=R, wall_mode="cylinder", wall_height=2660))
+    band = [i for i, r in enumerate(d.ring) if r in (4, 5)]
+    radii = {round(math.hypot(d.verts[i][0], d.verts[i][1]), 6) for i in band}
+    assert len(radii) == 1
+    assert abs(radii.pop() / R - 0.985) < 0.002
+    top = min(d.verts[i][2] for i, r in enumerate(d.ring) if r == 4)
+    assert abs(top - d.z_floor - 2660) < 1e-9
+    # "about 9.5 m" in the patent's example is the plan, 2 x 0.985 R.
+    assert abs(g.summary(d)["plan_width"] - 9456) < 30

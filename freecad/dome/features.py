@@ -1,39 +1,71 @@
 """Document objects: one Dome holding every parameter, one DomePart per kind.
 
 The Dome's own Shape is the strut line diagram (hidden by default). Each
-DomePart (Frame, Sheathing, Glazing, Connectors, Cupola, Loft, Foundation,
-Extensions) is a compound of solids, so kinds can be hidden, coloured and
-exported separately. Parts rebuild from the Dome's values through one cache,
-so a recompute builds the model once however many parts there are.
+DomePart (Frame, Sheathing, Glazing, Insulation, Connectors, the roof layers,
+Cupola, Dormers, Loft, Stair, Foundation, Extensions, Doors) is a compound of
+solids, so kinds can be hidden, coloured and exported separately. Parts
+rebuild from the Dome's values through one cache, so a recompute builds the
+model once however many parts there are.
 """
 
 import FreeCAD as App
 import Part
 
 from . import geometry, model as M
-from .framing import FrameParams, LUMBER
-from .geodesic import DomeParams, summary
-from .interior import CupolaParams, FoundationParams, LoftParams, WingParams
+from .framing import CONNECTIONS, LUMBER, RIPS, FrameParams
+from .geodesic import CLASSES, POLYHEDRA, DomeParams, build_dome, summary
+from .interior import CupolaParams, FoundationParams, LoftParams, StairParams, WingParams
+from .openings import DormerParams
+from .roof import RoofParams
+from .struts import StrutParams
+
+
+def _sphere_for_plan(plan):
+    """Sphere diameter of the 3V 5/8 dome house whose cylinder wall gives a
+    plan this wide across its corners."""
+    d = build_dome(DomeParams(radius=1000.0, wall_mode="cylinder", wall_height=2650 / 4.1))
+    w = 2 * max((x * x + y * y) ** 0.5 for x, y in d.floor_polygon)
+    return round(plan * 2000.0 / w)
+
+
+# Every preset sets every main value, so switching presets never leaves a
+# value from the one before.
+_BASE = dict(Frequency=3, BaseRing=5, WallExtension=0, WallHeight=0, WallMode="tangent",
+             Polyhedron="icosahedron", Subdivision="I", Construction="panels",
+             Connection="tube hubs", Rip="bevel", Lumber="2x6 (38 x 140)", Extensions=[], Dormers=[],
+             Cupola=False, Loft=False, Stair=False, Roof=False, Insulation=False, Foundation=True,
+             DefaultGlazing=False)
+_HOUSE = dict(_BASE, WallMode="cylinder", WallHeight=2650, Extensions=[0], Cupola=True, Loft=True,
+              Stair=True, Roof=True, Insulation=True, DefaultGlazing=True)
 
 PRESETS = {
-    # The 3V 5/8 dome house on a 15-sided plan. Sizes and boards follow a modern
-    # example of the type, the BESS DOME (bess-dome.com/product.html): diameters
-    # 8.2, 9.5 and 11 m, frames in 2x6 or 2x10. Whether that diameter is the
-    # sphere or the plan is not stated; here it is the sphere. 2x10 on the 11 m
-    # size is this workbench's choice (the example offers 2x10 for larger plans
-    # and snow regions).
-    "Dome house, 8.2 m": dict(Diameter=8200, Frequency=3, BaseRing=5, WallExtension=900,
-                              Lumber="2x6 (38 x 140)"),
-    "Dome house, 9.5 m": dict(Diameter=9500, Frequency=3, BaseRing=5, WallExtension=900,
-                              Lumber="2x6 (38 x 140)"),
-    "Dome house, 11 m": dict(Diameter=11000, Frequency=3, BaseRing=5, WallExtension=900,
-                             Lumber="2x10 (38 x 235)"),
-    "3V 3/8 dome, 6 m": dict(Diameter=6000, Frequency=3, BaseRing=4, WallExtension=0,
-                             Lumber="2x4 (38 x 89)"),
-    "2V hemisphere, 5 m": dict(Diameter=5000, Frequency=2, BaseRing=3, WallExtension=0,
-                               Lumber="2x4 (38 x 89)"),
-    "4V hemisphere, 10 m": dict(Diameter=10000, Frequency=4, BaseRing=6, WallExtension=0,
+    # The 3V 5/8 dome house on a 15-sided plan, after a modern example of the
+    # type, the BESS DOME (bess-dome.com/product.html: sizes 8.2, 9.5 and
+    # 11 m, frames in 2x6 or 2x10). R.C.CORE's patent JP2007291730A puts the
+    # lowest row on a cylinder about 2.6 m high and gives "about 9.5 m" for a
+    # plan 9.46 m across, so the sizes are read as plan widths here.
+    "Dome house, 8.2 m": dict(_HOUSE, Diameter=_sphere_for_plan(8200)),
+    "Dome house, 9.5 m": dict(_HOUSE, Diameter=_sphere_for_plan(9500)),
+    # 2x10 is 235 deep: a rip at the bevel would leave edges 7 mm thin, so
+    # these boards stay square (Rip = square) and the V between them is packed.
+    "Dome house, 11 m": dict(_HOUSE, Diameter=_sphere_for_plan(11000), Lumber="2x10 (38 x 235)",
+                             Rip="square"),
+    # The 3/8 dome's lowest panels lean in, so its sole plates bevel 17 degrees:
+    # a rip would leave 2x4 10 mm thin. Square boards, packed, as for 11 m.
+    "3V 3/8 dome, 6 m": dict(_BASE, Diameter=6000, BaseRing=4, Lumber="2x4 (38 x 89)", Rip="square"),
+    "2V hemisphere, 5 m": dict(_BASE, Diameter=5000, Frequency=2, BaseRing=3, Lumber="2x4 (38 x 89)"),
+    "4V hemisphere, 10 m": dict(_BASE, Diameter=10000, Frequency=4, BaseRing=6, Loft=True,
                                 Lumber="2x6 (38 x 140)"),
+    "Class II 4V dome, 8 m": dict(_BASE, Diameter=8000, Frequency=4, Subdivision="II", BaseRing=5,
+                                  Lumber="2x6 (38 x 140)"),
+    "Octahedral 4V hemisphere, 6 m": dict(_BASE, Diameter=6000, Frequency=4, Polyhedron="octahedron",
+                                          BaseRing=4, Lumber="2x4 (38 x 89)"),
+    "Whole sphere 3V, 4 m": dict(_BASE, Diameter=4000, BaseRing=9, Lumber="2x4 (38 x 89)",
+                                 Foundation=False),
+    "Greenhouse 2V, 4 m, printed hubs": dict(_BASE, Diameter=4000, Frequency=2, BaseRing=3,
+                                             Construction="struts"),
+    "Garden dome 3V 5/8, 5 m, printed hubs": dict(_BASE, Diameter=5000, BaseRing=5,
+                                                  Construction="struts"),
 }
 PRESET_NAMES = ["Custom"] + list(PRESETS)
 
@@ -58,17 +90,31 @@ class Dome:
                 if value is not None:
                     setattr(obj, name, value)
 
+        def enum(name, group, doc, values, value):
+            if name not in obj.PropertiesList:
+                obj.addProperty("App::PropertyEnumeration", name, group, doc)
+                setattr(obj, name, list(values))
+                setattr(obj, name, value)
+
         add("App::PropertyEnumeration", "Preset", "Dome", "Set every main value at once")
         if not obj.getEnumerationsOfProperty("Preset"):
             obj.Preset = PRESET_NAMES
         add("App::PropertyLength", "Diameter", "Dome", "Sphere diameter", 8200)
-        add("App::PropertyInteger", "Frequency", "Dome", "Geodesic frequency (1 to 8)", 3)
+        add("App::PropertyInteger", "Frequency", "Dome", "Geodesic frequency (1 to 8; class II: 2, 4, 6, 8)", 3)
+        enum("Polyhedron", "Dome", "The solid the sphere is subdivided from", POLYHEDRA, "icosahedron")
+        enum("Subdivision", "Dome", "Class I (alternate) or class II (triacon)", CLASSES, "I")
         add("App::PropertyInteger", "BaseRing", "Dome",
-            "Cut below this ring of hubs, counted from the apex (3V: 4 = 3/8, 5 = 5/8 sphere)", 5)
+            "Cut below this ring of hubs, counted from the apex (3V: 4 = 3/8, 5 = 5/8 sphere; "
+            "the last ring = the whole sphere)", 5)
+        enum("WallMode", "Dome", "How the lowest row reaches the floor: straight on down the sphere's "
+             "tangent, or on a vertical cylinder", ("tangent", "cylinder"), "tangent")
         add("App::PropertyLength", "WallExtension", "Dome",
-            "Floor this far below the lowest base hub; the lowest row of triangles is "
-            "extended down to it", 900)
+            "Floor this far below the lowest base hub (when WallHeight is 0)", 900)
+        add("App::PropertyLength", "WallHeight", "Dome",
+            "Floor this far below the ring above the base (0 = use WallExtension)", 0)
         add("App::PropertyAngle", "Twist", "Dome", "Rotation about the vertical axis", 0)
+        enum("Construction", "Dome", "Framed panels, or struts with printed hubs",
+             M.CONSTRUCTIONS, "panels")
 
         add("App::PropertyEnumeration", "Lumber", "Frame", "Frame board size")
         if not obj.getEnumerationsOfProperty("Lumber"):
@@ -76,14 +122,37 @@ class Dome:
         add("App::PropertyLength", "BoardThickness", "Frame", "In the panel plane", 38)
         add("App::PropertyLength", "BoardDepth", "Frame", "Square to the panel", 140)
         add("App::PropertyLength", "Sheathing", "Frame", "Exterior panel thickness", 12)
-        add("App::PropertyBool", "Connectors", "Frame", "Connector plates at the hubs", True)
-        add("App::PropertyLength", "ConnectorRadius", "Frame", "Connector plate, centre to corner", 110)
+        enum("Connection", "Frame", "How panels join: tube hubs with arms and bolts, hub plates, "
+             "or panels bolted to each other", CONNECTIONS, "tube hubs")
+        enum("Mating", "Frame", "Inner edges: boards meet on the plane halving the two panels "
+             "(tube hubs only), or on the radial plane", ("bisector", "radial"), "bisector")
+        enum("Rip", "Frame", "bevel: rip each board's mating face to meet its neighbour flat; "
+             "square: no rip, a V gap stays between neighbours", RIPS, "bevel")
+        add("App::PropertyLength", "TubeDiameter", "Frame", "Hub tube", 114.3)
+        add("App::PropertyLength", "ConnectorRadius", "Frame", "Hub plate, centre to corner", 110)
+        add("App::PropertyBool", "BoltHoles", "Frame", "Drill the bolt holes through boards and arms", True)
+        add("App::PropertyBool", "Insulation", "Frame", "Insulation between the boards of sheathed panels", True)
+        add("App::PropertyLength", "HeaderThickness", "Frame",
+            "Headers and trimmers round the wing openings (0 = boards just cut)", 76)
+
+        enum("StrutSection", "Struts", "Strut section", ("square", "round"), "square")
+        add("App::PropertyLength", "StrutSize", "Struts", "Side of a square strut, diameter of a round one", 45)
+        add("App::PropertyLength", "SocketDepth", "Struts", "Strut length inside each printed socket", 50)
+        add("App::PropertyLength", "PrintWall", "Struts", "Printed wall round each socket", 4)
+        add("App::PropertyLength", "PrintClearance", "Struts", "Socket larger than the strut, all round", 0.4)
+
+        add("App::PropertyBool", "Roof", "Roof", "Vent battens, roof boards and roofing over the sheathing", True)
+        add("App::PropertyLength", "VentCavity", "Roof", "Batten thickness: the vented cavity", 24)
+        add("App::PropertyLength", "RoofBoards", "Roof", "Outer skin over the battens", 12)
+        add("App::PropertyLength", "Roofing", "Roof", "Shingles", 8)
 
         add("App::PropertyIntegerList", "GlazedPanels", "Openings",
             "Triangles glazed instead of sheathed (panel numbers); empty with "
             "DefaultGlazing = ten windows")
         add("App::PropertyBool", "DefaultGlazing", "Openings",
             "Use the default ten windows when GlazedPanels is empty", True)
+        add("App::PropertyIntegerList", "Dormers", "Openings",
+            "Triangles that get a dormer (each must stand on its base)")
         add("App::PropertyIntegerList", "Extensions", "Openings",
             "Extension wings, positions 0 to 4 around the plan", [0])
         add("App::PropertyAngle", "ExtensionAzimuth", "Openings", "Direction of position 0", 0)
@@ -92,35 +161,39 @@ class Dome:
         add("App::PropertyLength", "ExtensionWallHeight", "Openings", "", 2400)
         add("App::PropertyAngle", "ExtensionPitch", "Openings", "Gable roof pitch", 30)
         add("App::PropertyBool", "ExtensionDoor", "Openings", "A door in the end of each wing", True)
+        add("App::PropertyBool", "ExtensionWindows", "Openings", "A window in each side wall of each wing", True)
 
-        add("App::PropertyBool", "Cupola", "Cupola", "A vented cupola on the apex", True)
-        add("App::PropertyLength", "CupolaRadius", "Cupola", "Centre to corner", 650)
-        add("App::PropertyLength", "CupolaHeight", "Cupola", "Walls above the roof at the apex", 450)
+        add("App::PropertyBool", "Cupola", "Cupola", "Lift the apex triangles on five vented walls", True)
+        add("App::PropertyLength", "CupolaHeight", "Cupola", "How far the apex triangles are lifted", 600)
 
         add("App::PropertyBool", "Loft", "Loft", "Upper floor on a centre column and radial beams", True)
-        add("App::PropertyLength", "LoftHeight", "Loft", "Top of the loft floor above the ground floor", 2700)
-        add("App::PropertyInteger", "LoftBeams", "Loft", "Radial beams, evenly spaced", 10)
+        add("App::PropertyLength", "LoftHeight", "Loft", "Top of the loft floor above the ground floor", 2650)
+        add("App::PropertyInteger", "LoftBeams", "Loft", "Radial beams (at most 360 / BeamSpacing)", 4)
+        add("App::PropertyAngle", "BeamSpacing", "Loft", "Between beams", 72)
         add("App::PropertyLength", "BeamWidth", "Loft", "", 120)
-        add("App::PropertyLength", "BeamDepth", "Loft", "", 240)
-        add("App::PropertyLength", "ColumnDiameter", "Loft", "", 240)
-        add("App::PropertyAngle", "LoftVoidAngle", "Loft", "Open to the roof over this sector", 144)
-        add("App::PropertyAngle", "LoftVoidAzimuth", "Loft", "Centre of the open sector", 0)
+        add("App::PropertyLength", "BeamDepth", "Loft", "", 300)
+        add("App::PropertyLength", "ColumnSize", "Loft", "Square column, side", 180)
+        add("App::PropertyAngle", "LoftVoidAzimuth", "Loft", "Centre of the open sector", 180)
+        add("App::PropertyBool", "Stair", "Loft", "A spiral stair in the open sector", True)
+        add("App::PropertyLength", "StairRadius", "Loft", "Pole centre to tread end", 800)
 
         add("App::PropertyBool", "Foundation", "Foundation", "Concrete slab under the dome", True)
         add("App::PropertyLength", "FoundationThickness", "Foundation", "", 300)
 
         for name, doc in (("Triangles", "Panels"), ("Struts", "Dome edges"), ("Hubs", "Dome vertices"),
-                          ("PlanSides", "Sides of the floor plan")):
+                          ("PlanSides", "Sides of the floor plan"), ("BoardTypes", "Distinct frame boards")):
             add("App::PropertyInteger", name, "Report", doc)
         for name, doc in (("Height", "Floor to the apex frame line"),
-                          ("PlanWidth", "Widest floor dimension")):
+                          ("PlanWidth", "Widest floor dimension"),
+                          ("ThinnestEdge", "Thinnest board edge after the rip")):
             add("App::PropertyLength", name, "Report", doc)
+        add("App::PropertyAngle", "LoftVoidAngle", "Report", "The sector the loft beams leave open")
         add("App::PropertyFloat", "SphereFraction", "Report", "Height of the cut sphere over its diameter")
         add("App::PropertyArea", "FloorArea", "Report", "Ground floor inside the frame line")
         add("App::PropertyStringList", "Classes", "Report", "Strut classes: count x length")
         add("App::PropertyStringList", "Warnings", "Report", "")
-        for name in ("Triangles", "Struts", "Hubs", "PlanSides", "Height", "PlanWidth",
-                     "SphereFraction", "FloorArea", "Classes", "Warnings"):
+        for name in ("Triangles", "Struts", "Hubs", "PlanSides", "BoardTypes", "Height", "PlanWidth",
+                     "ThinnestEdge", "LoftVoidAngle", "SphereFraction", "FloorArea", "Classes", "Warnings"):
             obj.setEditorMode(name, 1)
 
     def onDocumentRestored(self, obj):
@@ -147,6 +220,15 @@ class Dome:
         obj.FloorArea = d.floor_area
         obj.Classes = [f"{k}: {n} x {L:.1f} mm" for k, (n, L) in s["edge_classes"].items()]
         obj.Warnings = model.warnings
+        obj.LoftVoidAngle = model.spec.loft.void_angle
+        if model.panels is not None:
+            from . import cutlist
+            obj.BoardTypes = len(cutlist.board_rows(model))
+            p = model.panels
+            obj.ThinnestEdge = max(0.0, min(p.thin_edge(f, e) for f in range(len(d.faces))
+                                            for e in p.face_edges(f)))
+        else:
+            obj.BoardTypes, obj.ThinnestEdge = 0, 0
         off = App.Vector(0, 0, -d.z_floor)
         lines = [Part.makeLine(App.Vector(*d.verts[a]) + off, App.Vector(*d.verts[b]) + off)
                  for a, b in d.edges]
@@ -163,23 +245,33 @@ def spec_of(obj):
     return M.Spec(
         dome=DomeParams(radius=v(obj.Diameter) / 2, frequency=int(obj.Frequency),
                         base_ring=int(obj.BaseRing), wall_extension=v(obj.WallExtension),
-                        twist=v(obj.Twist)),
+                        twist=v(obj.Twist), polyhedron=str(obj.Polyhedron),
+                        subdivision=str(obj.Subdivision), wall_mode=str(obj.WallMode),
+                        wall_height=v(obj.WallHeight)),
         frame=FrameParams(thickness=v(obj.BoardThickness), depth=v(obj.BoardDepth),
-                          sheathing=v(obj.Sheathing), hub_radius=v(obj.ConnectorRadius)),
+                          sheathing=v(obj.Sheathing), hub_radius=v(obj.ConnectorRadius),
+                          connection=str(obj.Connection), mating=str(obj.Mating), rip=str(obj.Rip),
+                          tube_diameter=v(obj.TubeDiameter)),
         loft=LoftParams(enabled=bool(obj.Loft), height=v(obj.LoftHeight), beams=int(obj.LoftBeams),
-                        beam_width=v(obj.BeamWidth), beam_depth=v(obj.BeamDepth),
-                        column=v(obj.ColumnDiameter), void_angle=v(obj.LoftVoidAngle),
+                        beam_spacing=v(obj.BeamSpacing), beam_width=v(obj.BeamWidth),
+                        beam_depth=v(obj.BeamDepth), column=v(obj.ColumnSize),
                         void_azimuth=v(obj.LoftVoidAzimuth)),
-        cupola=CupolaParams(enabled=bool(obj.Cupola), radius=v(obj.CupolaRadius),
-                            height=v(obj.CupolaHeight)),
+        cupola=CupolaParams(enabled=bool(obj.Cupola), height=v(obj.CupolaHeight)),
         wings=WingParams(positions=list(obj.Extensions), azimuth=v(obj.ExtensionAzimuth),
                          width=v(obj.ExtensionWidth), projection=v(obj.ExtensionProjection),
                          wall_height=v(obj.ExtensionWallHeight), pitch=v(obj.ExtensionPitch),
-                         door=bool(obj.ExtensionDoor)),
+                         door=bool(obj.ExtensionDoor), windows=bool(obj.ExtensionWindows)),
         foundation=FoundationParams(enabled=bool(obj.Foundation), thickness=v(obj.FoundationThickness)),
-        glazed=glazed, connectors=bool(obj.Connectors))
-
-
+        roof=RoofParams(enabled=bool(obj.Roof), cavity=v(obj.VentCavity), boards=v(obj.RoofBoards),
+                        roofing=v(obj.Roofing)),
+        stair=StairParams(enabled=bool(obj.Stair), radius=v(obj.StairRadius)),
+        dormers=DormerParams(faces=list(obj.Dormers)),
+        struts=StrutParams(section=str(obj.StrutSection), size=v(obj.StrutSize),
+                           socket=v(obj.SocketDepth), wall=v(obj.PrintWall),
+                           clearance=v(obj.PrintClearance)),
+        construction=str(obj.Construction),
+        glazed=glazed, insulation=bool(obj.Insulation), header=v(obj.HeaderThickness),
+        holes=bool(obj.BoltHoles))
 
 
 class DomePart:

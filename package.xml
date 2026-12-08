@@ -1,8 +1,8 @@
 <?xml version='1.0' encoding='utf-8'?>
 <package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
   <name>Dome</name>
-  <description>Geodesic timber dome houses</description>
-  <version>0.1.0</version>
+  <description>Geodesic timber dome houses and strut domes, with a cut list for the saw</description>
+  <version>0.2.0</version>
   <date>2026-12-08</date>
   <maintainer email="sandquist@gmail.com">David</maintainer>
   <license file="LICENSE">LGPL-2.1-or-later</license>
@@ -14,7 +14,7 @@
       <classname>DomeWorkbench</classname>
       <name>Dome</name>
       <subdirectory>./</subdirectory>
-      <description>Geodesic timber dome houses</description>
+      <description>Geodesic timber dome houses and strut domes, with a cut list for the saw</description>
     </workbench>
   </content>
 </package>

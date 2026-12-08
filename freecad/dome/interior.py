@@ -1,12 +1,19 @@
-"""Loft, centre column, cupola, foundation and extension wings (pure Python).
+"""Loft, centre column, stair, cupola, foundation and extension wings (pure Python).
 
 From a modern example of the type (the BESS DOME, bess-dome.com/product.html): the upper floor is carried by beams radiating
 from one column in the middle of the ground floor and by the outer wall frame,
 so no other structural wall is needed (2階部分については、1階中央の柱から放射状に
 渡された梁と外壁フレームで支える); a cupola at the top vents the wall cavity
 (キューポラ, 通気工法); extensions can be added radially in five directions from
-the 15-sided plan (放射状に5方向に向けてエクステンション). Sizes of beams, column,
-cupola and wings are not published: every size here is a default to edit.
+the 15-sided plan (放射状に5方向に向けてエクステンション).
+
+R.C.CORE's patents add (JP2014066113A, JP2014066114A): the column is square
+glulam with a steel head; at most five floor beams meet the head, 72 degrees
+apart, so three, four or five beams leave a void of 216, 144 or 72 degrees;
+the column's top is at the top of the lowest row of triangles; the floor is
+plywood on joists. And (JP5799477B2) the cupola is the dome's own top: the
+five apex triangles stand on five rectangular walls rising from the apex
+pentagon. Sizes are not published: every size here is a default to edit.
 """
 
 import math
@@ -19,24 +26,42 @@ from .framing import Plane, Poly, convex, plane_through
 @dataclass
 class LoftParams:
     enabled: bool = True
-    height: float = 2700.0        # top of the loft floor above the ground floor
-    beams: int = 10               # radial beams, evenly spaced
+    height: float = 2650.0        # top of the loft floor above the ground floor
+    beams: int = 4                # radial beams
+    beam_spacing: float = 72.0    # degrees between beams
     beam_width: float = 120.0
-    beam_depth: float = 240.0
-    board: float = 30.0           # floor boards
-    column: float = 240.0         # round column diameter
-    head: float = 300.0           # radius of the column head the beams bear on
-    void_angle: float = 144.0     # open to the roof over this sector (degrees)
-    void_azimuth: float = 0.0     # centre of the open sector (degrees)
+    beam_depth: float = 300.0
+    board: float = 28.0           # plywood deck
+    joist_width: float = 45.0
+    joist_depth: float = 200.0
+    joist_spacing: float = 455.0
+    column: float = 180.0         # square column, side
+    head: float = 250.0           # column head, centre to each flat
+    void_azimuth: float = 180.0   # centre of the open sector (degrees)
+
+    @property
+    def void_angle(self):
+        """The sector the beams leave open, degrees."""
+        if self.beams < 2:
+            return 360.0
+        return max(0.0, 360.0 - (self.beams - 1) * self.beam_spacing)
 
 
 @dataclass
 class CupolaParams:
     enabled: bool = True
-    radius: float = 650.0         # centre to corner of the pentagon
-    height: float = 450.0         # walls above the roof surface at the apex
-    overhang: float = 120.0
-    pitch: float = 25.0           # roof pitch, degrees
+    height: float = 600.0         # the apex triangles are raised this far
+    wall: float = 90.0            # the five walls (vented: louvres not modelled)
+
+
+@dataclass
+class StairParams:
+    enabled: bool = True
+    radius: float = 800.0         # spiral stair, centre of the pole to tread end
+    pole: float = 100.0
+    tread_angle: float = 30.0     # degrees per tread
+    tread: float = 40.0           # tread thickness
+    rise: float = 200.0           # most rise per step
 
 
 @dataclass
@@ -52,6 +77,12 @@ class WingParams:
     door: bool = True
     door_width: float = 900.0
     door_height: float = 2050.0
+    door_leaf: float = 40.0
+    windows: bool = True          # one in each side wall
+    window_width: float = 900.0
+    window_height: float = 1100.0
+    sill: float = 900.0
+    glass: float = 24.0
 
 
 @dataclass
@@ -71,7 +102,15 @@ def prism(poly2d, z0, z1, tag=None):
     for i in range(n):
         j = (i + 1) % n
         faces.append([i, j, n + j, n + i])
-    p = Poly(verts, faces, [])
+    c = (sum(x for x, _ in poly2d) / n, sum(y for _, y in poly2d) / n, (z0 + z1) / 2)
+    planes = []
+    for f in faces:
+        a, b, cc = (verts[i] for i in f[:3])
+        nn = V.unit(V.cross(V.sub(b, a), V.sub(cc, a)))
+        if V.dot(nn, V.sub(a, c)) < 0:
+            nn = V.mul(nn, -1)
+        planes.append(Plane(nn, V.dot(nn, a)))
+    p = Poly(verts, faces, planes)
     p.tag = tag
     return p
 
@@ -122,40 +161,43 @@ def _angle_in(a, lo, span):
 
 # ---------------------------------------------------------------- loft
 
+def beam_angles(lp):
+    """Azimuths of the loft beams (radians), centred opposite the void."""
+    n = min(max(0, lp.beams), int(round(360.0 / lp.beam_spacing)))
+    sp = math.radians(lp.beam_spacing)
+    c = math.radians(lp.void_azimuth) + math.pi
+    return [c + (k - (n - 1) / 2) * sp for k in range(n)]
+
+
 def loft_parts(dome, inner, lp, clear=10.0):
-    """Column, column head, radial beams and floor boards.
+    """Column, column head, radial beams, joists and the deck.
 
     ``inner`` are the half-spaces of the clear space inside the frame; every
     part stays inside them, so nothing touches the dome boards except by
     contact at the beam ends (minus ``clear``)."""
-    if not lp.enabled:
+    if not lp.enabled or lp.beams < 1:
         return []
     zf = dome.z_floor
     z_top = zf + lp.height
     z_beam_top = z_top - lp.board
     z_beam_bot = z_beam_top - lp.beam_depth
     parts = []
-    # Column: a 24-sided prism, close enough to round for a column.
-    r = lp.column / 2
-    circ = [(r * math.cos(2 * math.pi * k / 24), r * math.sin(2 * math.pi * k / 24)) for k in range(24)]
-    parts.append(prism(circ, zf, z_beam_bot, tag=("column",)))
-    # Column head: a polygon with one flat face per beam direction (apothem
-    # ``head``), so each beam bears flat against it.
-    nb = max(6, lp.beams)
-    a0 = math.radians(lp.void_azimuth) + math.pi
+    angles = beam_angles(lp)
+    a0 = angles[0]
+    # Column: square, turned with the beams.
+    h = lp.column / 2
+    sq = [(h * math.sqrt(2) * math.cos(a0 + math.pi / 4 + k * math.pi / 2),
+           h * math.sqrt(2) * math.sin(a0 + math.pi / 4 + k * math.pi / 2)) for k in range(4)]
+    parts.append(prism(sq, zf, z_beam_bot, tag=("column",)))
+    # Column head: one flat face every beam_spacing, so each beam bears flat.
+    nb = max(3, int(round(360.0 / lp.beam_spacing)))
     rc = lp.head / math.cos(math.pi / nb)
     head = [(rc * math.cos(a0 + (k + 0.5) * 2 * math.pi / nb), rc * math.sin(a0 + (k + 0.5) * 2 * math.pi / nb))
             for k in range(nb)]
     parts.append(prism(head, z_beam_bot, z_beam_top, tag=("column head",)))
-    void_lo = math.radians(lp.void_azimuth - lp.void_angle / 2)
-    void = math.radians(lp.void_angle)
-    floor_lo, floor_span = void_lo + void, 2 * math.pi - void
+    r0 = lp.head if abs(nb * lp.beam_spacing - 360.0) < 1e-6 else rc
     hw = lp.beam_width / 2
-    for k in range(max(0, lp.beams)):
-        a = math.radians(lp.void_azimuth) + math.pi + 2 * math.pi * k / lp.beams
-        a = (a + math.pi) % (2 * math.pi) - math.pi
-        if lp.void_angle > 0 and not _angle_in(a, floor_lo, floor_span):
-            continue
+    for k, a in enumerate(angles):
         u = (math.cos(a), math.sin(a), 0.0)
         w = (-math.sin(a), math.cos(a), 0.0)
         t = math.inf
@@ -164,7 +206,6 @@ def loft_parts(dome, inner, lp, clear=10.0):
                 p0 = V.add((0.0, 0.0, z), V.mul(w, sy))
                 t = min(t, exit_distance(inner, p0, u))
         t -= clear
-        r0 = lp.head if nb == lp.beams else rc
         if t <= r0 + 100:
             continue
         pl = [plane_through(V.mul(u, t), u), plane_through(V.mul(u, r0), V.mul(u, -1)),
@@ -173,24 +214,96 @@ def loft_parts(dome, inner, lp, clear=10.0):
         b = convex(pl, tag=("beam", k))
         if b:
             parts.append(b)
-    # Floor boards: the floor sector, split into convex pieces of at most 90 degrees.
-    if floor_span > 1e-6:
-        pieces = max(1, math.ceil(floor_span / (math.pi / 2) - 1e-9))
-        step = floor_span / pieces
-        for i in range(pieces):
-            a0, a1 = floor_lo + i * step, floor_lo + (i + 1) * step
-            planes = [Plane(p.n, p.d - clear) for p in inner if p.n[2] > -0.999999]
-            # Keep the wedge between the rays at a0 and a1 (counter-clockwise).
-            planes.append(Plane((math.sin(a0), -math.cos(a0), 0.0), 0.0))
-            planes.append(Plane((-math.sin(a1), math.cos(a1), 0.0), 0.0))
-            poly = section(planes, z_top)
-            sec2 = section(planes, z_beam_top)
-            for j in range(len(sec2)):
-                p, q = sec2[j], sec2[(j + 1) % len(sec2)]
-                poly = clip(poly, q[1] - p[1], p[0] - q[0], (q[1] - p[1]) * p[0] + (p[0] - q[0]) * p[1])
-            if len(poly) >= 3:
-                parts.append(prism(_dedupe(poly), z_beam_top, z_top, tag=("floor", i)))
+    if len(angles) < 2:
+        return parts
+    walls = [Plane(p.n, p.d - clear) for p in inner if p.n[2] > -0.999999]
+    # Joists: across each sector between two beams, beam side to beam side,
+    # flush with the beam tops.
+    for k in range(len(angles) - 1):
+        a1, a2 = angles[k], angles[k + 1]
+        w1 = (-math.sin(a1), math.cos(a1), 0.0)
+        w2 = (math.sin(a2), -math.cos(a2), 0.0)
+        bm = (a1 + a2) / 2
+        bu = (math.cos(bm), math.sin(bm), 0.0)
+        r = r0 + 150.0
+        j = 0
+        while r < 20 * dome.params.radius:
+            planes = walls + [Plane(V.mul(w1, -1), -hw), Plane(V.mul(w2, -1), -hw),
+                              Plane(V.mul(bu, -1), -r), Plane(bu, r + lp.joist_width),
+                              Plane((0, 0, 1.0), z_beam_top), Plane((0, 0, -1.0), -(z_beam_top - lp.joist_depth))]
+            q = convex(planes, tag=("joist", k, j))
+            if q is None:
+                if r > dome.params.radius:
+                    break
+            else:
+                parts.append(q)
+            r += lp.joist_spacing
+            j += 1
+    # Deck: the floor sector, one piece between each pair of beams.
+    for i in range(len(angles) - 1):
+        lo, hi = angles[i], angles[i + 1]
+        planes = list(walls)
+        planes.append(Plane((math.sin(lo), -math.cos(lo), 0.0), 0.0))
+        planes.append(Plane((-math.sin(hi), math.cos(hi), 0.0), 0.0))
+        poly = section(planes, z_top)
+        sec2 = section(planes, z_beam_top)
+        for j in range(len(sec2)):
+            p, q = sec2[j], sec2[(j + 1) % len(sec2)]
+            poly = clip(poly, q[1] - p[1], p[0] - q[0], (q[1] - p[1]) * p[0] + (p[0] - q[0]) * p[1])
+        if len(poly) >= 3:
+            parts.append(prism(_dedupe(poly), z_beam_top, z_top, tag=("deck", i)))
     return parts
+
+
+def stair_parts(dome, lp, sp, clear=50.0):
+    """A spiral stair in the loft's open sector, up to the deck edge.
+
+    It stands off the centre, as far out as it must to clear the column head
+    and the beams on both sides of the void, and its top tread points at the
+    nearer deck edge."""
+    if not (sp.enabled and lp.enabled) or lp.beams < 2:
+        return [], None
+    angles = beam_angles(lp)
+    void = math.radians(lp.void_angle)
+    if void < math.radians(40):
+        return [], "the loft's open sector is too narrow for a spiral stair"
+    nb = max(3, int(round(360.0 / lp.beam_spacing)))
+    rc = lp.head / math.cos(math.pi / nb)
+    Rs = sp.radius
+    D = max((Rs + lp.beam_width / 2 + clear) / math.sin(min(void, math.pi) / 2), Rs + rc + clear)
+    va = math.radians(lp.void_azimuth)
+    C = (D * math.cos(va), D * math.sin(va))
+    # The deck edge on the first beam's line: point the top tread at it.
+    a = angles[-1]
+    ex, ey = math.cos(a), math.sin(a)
+    t = C[0] * ex + C[1] * ey
+    foot = (ex * t, ey * t)
+    phi_top = math.atan2(foot[1] - C[1], foot[0] - C[0])
+    zf = dome.z_floor
+    H = lp.height
+    n = max(2, math.ceil(H / sp.rise - 1e-9))
+    rise = H / n
+    th = math.radians(sp.tread_angle)
+    parts = []
+    # The inner edge is a chord: keep it clear of the 16-sided pole.
+    r_in = (sp.pole / 2 / math.cos(math.pi / 16)) / math.cos(th / 2) + 1.0
+    for i in range(1, n):
+        phi = phi_top - (n - 1 - i) * th
+        z = zf + i * rise
+        p0, p1 = phi - th / 2, phi + th / 2
+        poly = [(C[0] + r_in * math.cos(p0), C[1] + r_in * math.sin(p0)),
+                (C[0] + Rs * math.cos(p0), C[1] + Rs * math.sin(p0)),
+                (C[0] + Rs * math.cos(phi), C[1] + Rs * math.sin(phi)),
+                (C[0] + Rs * math.cos(p1), C[1] + Rs * math.sin(p1)),
+                (C[0] + r_in * math.cos(p1), C[1] + r_in * math.sin(p1))]
+        parts.append(prism(poly, z - sp.tread, z, tag=("tread", i)))
+    rp = sp.pole / 2
+    circ = [(C[0] + rp / math.cos(math.pi / 16) * math.cos(2 * math.pi * (k + 0.5) / 16),
+             C[1] + rp / math.cos(math.pi / 16) * math.sin(2 * math.pi * (k + 0.5) / 16)) for k in range(16)]
+    # The pole stops under the first tread's inner corners and rises to rail
+    # height above the deck; treads wrap round it.
+    parts.append(prism(circ, zf, zf + H + 900.0, tag=("stair pole",)))
+    return parts, None
 
 
 def _dedupe(poly):
@@ -205,60 +318,54 @@ def _dedupe(poly):
 
 # ---------------------------------------------------------------- cupola
 
-def cupola_parts(dome, panels, cp):
-    """A pentagonal vented cupola on the apex hub: five wedges standing on the
-    five apex panels' sheathing, and a pyramid roof."""
-    if not cp.enabled:
-        return []
+def apex_cap(dome):
+    """(apex hub, the faces round it, the edges of its pentagon)."""
     d = dome
     apex = max(range(len(d.verts)), key=lambda i: d.verts[i][2])
     faces = d.faces_at(apex)
-    nb = sorted({j for f in faces for j in d.faces[f] if j != apex},
-                key=lambda j: V.azimuth(d.verts[j]))
-    n = len(nb)
-    az = [V.azimuth(d.verts[j]) for j in nb]
-    corners = [(cp.radius * math.cos(a), cp.radius * math.sin(a)) for a in az]
-    # Clear of the apex panels: the cupola must fit inside them.
-    reach = min(math.hypot(d.verts[j][0], d.verts[j][1]) for j in nb)
-    if cp.radius >= 0.9 * reach:
-        raise ValueError(f"cupola radius must be below {0.9 * reach:.0f} mm for this dome")
-    side = []
-    for i in range(n):
-        p, q = corners[i], corners[(i + 1) % n]
-        nrm = V.unit((q[1] - p[1], p[0] - q[0], 0.0))
-        side.append(plane_through((p[0], p[1], 0.0), nrm))
-    z_top = d.verts[apex][2] + panels.fp.sheathing + cp.height
+    ring = sorted({j for f in faces for j in d.faces[f] if j != apex})
+    rim = [e for e in d.edges if e[0] in ring and e[1] in ring]
+    return apex, faces, rim
+
+
+def cupola_walls(dome, panels, cp):
+    """The cupola's walls: the apex triangles are lifted by ``height`` (the
+    model moves their parts), and each stands on a vertical wall along its
+    pentagon edge, from where the triangle was to under its lifted frame."""
+    if not cp.enabled:
+        return []
+    d = dome
+    apex, faces, rim = apex_cap(d)
     parts = []
     for f in faces:
+        e = [x for x in panels.face_edges(f) if x in rim][0]
+        p, q = d.verts[e[0]], d.verts[e[1]]
+        h = V.unit((q[1] - p[1], -(q[0] - p[0]), 0.0))
+        if V.dot(h, (p[0], p[1], 0.0)) < 0:
+            h = V.mul(h, -1)
         out = panels.outer[f]
-        planes = side + panels.cone(f) + [Plane(V.mul(out.n, -1), -(out.d + panels.fp.sheathing)),
-                                          Plane((0.0, 0.0, 1.0), z_top)]
+        top = out.d + cp.height * out.n[2] - panels.fp.depth
+        planes = [Plane(h, V.dot(h, p)), Plane(V.mul(h, -1), -(V.dot(h, p) - cp.wall)),
+                  out.flipped(), Plane(out.n, top)] + panels.cone(f)
         w = convex(planes, tag=("cupola wall", f))
         if w:
             parts.append(w)
-    # Roof: a pentagonal pyramid lid with an overhang.
-    ro = cp.radius + cp.overhang / math.cos(math.pi / n)
-    rise = ro * math.cos(math.pi / n) * math.tan(math.radians(cp.pitch))
-    top = (0.0, 0.0, z_top + rise)
-    planes = [Plane((0.0, 0.0, -1.0), -z_top)]
-    for i in range(n):
-        a0, a1 = az[i], az[(i + 1) % n]
-        p = (ro * math.cos(a0), ro * math.sin(a0), z_top)
-        q = (ro * math.cos(a1), ro * math.sin(a1), z_top)
-        nrm = V.unit(V.cross(V.sub(q, p), V.sub(top, p)))
-        if V.dot(nrm, (p[0], p[1], 0.0)) < 0:
-            nrm = V.mul(nrm, -1)
-        planes.append(plane_through(p, nrm))
-    lid = convex(planes, tag=("cupola roof",))
-    if lid:
-        parts.append(lid)
     return parts
+
+
+def lift(poly, dz):
+    """A convex part moved up by dz."""
+    verts = [(x, y, z + dz) for x, y, z in poly.verts]
+    planes = [Plane(pl.n, pl.d + pl.n[2] * dz) for pl in poly.planes]
+    q = Poly(verts, poly.faces, planes)
+    q.tag = getattr(poly, "tag", None)
+    return q
 
 
 # ---------------------------------------------------------------- foundation
 
 def foundation_parts(dome, fdp):
-    if not fdp.enabled:
+    if not fdp.enabled or dome.closed:
         return []
     poly = []
     for x, y in dome.floor_polygon:
