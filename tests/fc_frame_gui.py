@@ -28,6 +28,8 @@ try:
     import FreeCADGui as Gui
     import freecad.dome.init_gui  # noqa: F401
     Gui.activateWorkbench("DomeWorkbench")
+    # Pictures without the navigation cube (this is the throwaway test home).
+    App.ParamGet("User parameter:BaseApp/Preferences/View").SetBool("ShowNaviCube", False)
     doc = App.newDocument("FrameGui")
     from freecad.dome import frame_features as FF, framework as F
     fr = FF.make_frame(doc=doc)
@@ -83,10 +85,41 @@ def shoot():
         b = d.base[0]
         q = d.verts[b]
         look("frame_base_hub.png", (q[0], q[1], 0), (q[0] * 1.25 + 300, q[1] * 1.25 - 400, 450))
+        def hub_view(name, v, dist=700, side=1):
+            _, fw = FF.build_cached(FF.spec_of(fr))
+            d = fw.dome
+            p = d.verts[v]
+            r = (p[0] ** 2 + p[1] ** 2 + p[2] ** 2) ** 0.5
+            n = (p[0] / r, p[1] / r, p[2] / r)
+            hx, hy, hz = p[0], p[1], p[2] - d.z_floor
+            look(name, (hx, hy, hz), (hx + side * n[0] * dist + 300, hy + side * n[1] * dist - 300,
+                                      hz + side * n[2] * dist + 200))
+
+        rebuild(Preset="2V hemisphere, 5 m, 2x4 on strap tubes")
+        look("frame_2v.png", (0, 0, 1200), (6200, -5000, 3800))
+        rebuild(Preset="4V hemisphere, 10 m, 2x6 on strap tubes")
+        look("frame_4v.png", (0, 0, 2500), (12500, -10000, 7500))
+        rebuild(Preset="3V 5/8, 6 m, 2x6 on strap tubes")
+        fr.Subdivision, fr.Frequency, fr.BaseRing, fr.Diameter = "II", 4, 5, 8000
+        doc.recompute()
+        view.fitAll()
+        look("frame_class2.png", (0, 0, 2000), (10000, -8000, 6000))
+        _, fw = FF.build_cached(FF.spec_of(fr))
+        hub = F.StrapTube(fw.dome, fw.spec)
+        big = max(range(len(fw.dome.verts)), key=hub.tube_radius)
+        hub_view("frame_class2_big_tube.png", big, 900)
+        fr.Subdivision, fr.Frequency = "I", 3
+        fr.Polyhedron, fr.Frequency, fr.BaseRing, fr.Diameter = "octahedron", 4, 4, 6000
+        doc.recompute()
+        view.fitAll()
+        look("frame_octa.png", (0, 0, 1500), (7500, -6000, 4500))
+        fr.Polyhedron = "icosahedron"
         rebuild(Preset="2V greenhouse, 4 m, printed hubs")
         look("frame_printed.png", (0, 0, 1200), (5000, -4000, 3000))
+        hub_view("frame_printed_hub.png", 0, 350)
         rebuild(Preset="3V 5/8, 8 m, 2x6 panels on tube hubs")
         look("frame_panels.png", (0, 0, 2000), (10000, -8000, 6000))
+        hub_view("frame_panel_hub.png", 1, 800, -1)
         log("DOME_FRAME_GUI_OK")
     except Exception:
         log("EXCEPTION")
