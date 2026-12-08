@@ -264,7 +264,8 @@ house build went from 21 s to 1.9 s.
 
 - Act on the evidence from the pictures (below): horizontal eaves ring,
   wall height, cupola size, loft column cap.
-- Other dome construction systems (survey started 2026-12-08).
+- Other dome construction systems: surveyed 2026-12-08 in
+  `docs/construction-systems.md` (nine types; the workbench has two).
 
 Not on the list, by David's word (2026-12-08): membranes, interior walls
 and finishes (this is a frame construction workbench), and a saw trial (a
