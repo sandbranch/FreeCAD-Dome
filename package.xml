@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='utf-8'?>
+<package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
+  <name>Dome</name>
+  <description>Geodesic timber dome houses, with a BESS DOME style preset</description>
+  <version>0.1.0</version>
+  <date>2026-12-08</date>
+  <maintainer email="david@katalystnord.com">David</maintainer>
+  <license file="LICENSE">LGPL-2.1-or-later</license>
+  <url type="repository" branch="main">https://github.com/sandbranch/FreeCAD-Dome.git</url>
+  <icon>freecad/dome/resources/icons/dome.svg</icon>
+  <freecad-min>1.0</freecad-min>
+  <content>
+    <workbench>
+      <classname>DomeWorkbench</classname>
+      <name>Dome</name>
+      <subdirectory>./</subdirectory>
+      <description>Geodesic timber dome houses</description>
+    </workbench>
+  </content>
+</package>

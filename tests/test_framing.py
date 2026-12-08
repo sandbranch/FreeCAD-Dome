@@ -1,0 +1,127 @@
+from freecad.dome import framing as fr, geodesic as g, interior as it, model as M
+from freecad.dome import vec as V
+
+
+def bess():
+    return g.build_dome(g.DomeParams())
+
+
+def test_every_board_stays_in_its_panel_cone():
+    """Neighbouring panels can only touch: each board lies inside its own panel's
+    cone from the sphere centre, on the inner side of the panel plane, within
+    the board depth. Sole plates leave the cone only across their own floor
+    edge's radial plane, into the strip along the floor kept for them."""
+    d = bess()
+    p = fr.Panels(d)
+    n = 0
+    for f in range(len(d.faces)):
+        out = p.outer[f]
+        for e in p.face_edges(f):
+            b = p.board(f, e)
+            assert b is not None and b.volume > 0
+            cone = [p.radial(f, x) for x in p.face_edges(f)
+                    if not (x == e and p.is_floor_edge(e))] + [p.floor]
+            for q in b.verts:
+                assert all(pl.inside(q, 1e-6) for pl in cone)
+                assert out.d - p.fp.depth - 1e-6 <= V.dot(out.n, q) <= out.d + 1e-6
+            n += 1
+    inner = sum(1 for e in d.edges if len(d.edge_faces[e]) == 2)
+    assert n == 2 * inner + len(d.boundary_edges()) == 315
+
+
+def test_bess_cut_list_has_fourteen_board_types():
+    """Radial planes from the sphere centre keep the boards few and the rip
+    bevels gentle: 14 board types, all rips under 13 degrees, on the BESS style
+    dome (a partition from the floor centre gave 36 types and rips up to 33)."""
+    from freecad.dome import cutlist
+    rows = cutlist.board_rows(M.build())
+    assert len(rows) == 14
+    assert max(r["rip_bevel_deg"] for r in rows) < 13
+
+
+def test_boards_of_one_panel_do_not_overlap():
+    """Inside a panel, each board is on its own side of both mitre planes."""
+    d = bess()
+    p = fr.Panels(d)
+    for f in range(len(d.faces)):
+        boards = {e: p.board(f, e) for e in p.face_edges(f)}
+        for e, b in boards.items():
+            m = p.mating(f, e)
+            for e2 in boards:
+                if e2 == e:
+                    continue
+                m2 = p.mating(f, e2)
+                # depth into the panel from e is never more than from e2 (+ tolerance)
+                for q in b.verts:
+                    assert (m.d - V.dot(m.n, q)) <= (m2.d - V.dot(m2.n, q)) + 1e-6
+
+
+def test_sole_plates_sit_on_the_floor():
+    d = bess()
+    p = fr.Panels(d)
+    for e in d.boundary_edges():
+        f = d.edge_faces[e][0]
+        b = p.board(f, e)
+        zs = [q[2] for q in b.verts]
+        assert abs(min(zs) - d.z_floor) < 1e-6
+
+
+def test_glass_and_sheathing_inside_cone():
+    d = bess()
+    p = fr.Panels(d)
+    for f in range(len(d.faces)):
+        for part in (p.glass(f), p.sheathing(f)):
+            for q in part.verts:
+                assert all(pl.inside(q, 1e-6) for pl in p.cone(f))
+
+
+def test_connector_plates_clear_the_boards():
+    d = bess()
+    p = fr.Panels(d)
+    for v in range(len(d.verts)):
+        h = p.hub(v)
+        if h is None:
+            continue
+        for f in d.faces_at(v):
+            inner = fr.Plane(p.outer[f].n, p.outer[f].d - p.fp.depth)
+            assert all(inner.inside(q, 1e-6) for q in h.verts)
+
+
+def test_loft_stays_inside_the_frame():
+    d = bess()
+    p = fr.Panels(d)
+    inner = p.inner_planes()
+    parts = it.loft_parts(d, inner, it.LoftParams())
+    kinds = [x.tag[0] for x in parts]
+    assert kinds.count("column") == 1 and kinds.count("beam") >= 5 and kinds.count("floor") >= 1
+    for part in parts:
+        for q in part.verts:
+            assert all(pl.inside(q, 1e-6) for pl in inner)
+
+
+def test_cupola_stands_on_the_sheathing():
+    d = bess()
+    p = fr.Panels(d)
+    parts = it.cupola_parts(d, p, it.CupolaParams())
+    assert len(parts) == 6
+    for w in parts[:5]:
+        f = w.tag[1]
+        out = p.outer[f]
+        for q in w.verts:
+            assert V.dot(out.n, q) >= out.d + p.fp.sheathing - 1e-6
+
+
+def test_model_counts_and_default_windows():
+    m = M.build()
+    assert len(m.parts["Frame"]) == 315
+    assert len(m.glazed) == 10
+    assert len(m.parts["Glazing"]) == 10
+    assert len(m.parts["Sheathing"]) == 95
+    assert m.warnings == []
+
+
+def test_spec_key_changes_with_values():
+    a, b = M.Spec(), M.Spec()
+    assert a.key() == b.key()
+    b.wings.positions = [0, 2]
+    assert a.key() != b.key()
