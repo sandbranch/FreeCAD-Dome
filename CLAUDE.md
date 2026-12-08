@@ -265,7 +265,9 @@ house build went from 21 s to 1.9 s.
 - Try the saw settings on a real saw (David).
 - Membranes; interior walls and finishes.
 - Photos or a showroom visit for eaves height, cupola size and colours.
-- License: LGPL-2.1-or-later, copied from Knut; confirm.
+
+Licence: LGPL-2.1-or-later, confirmed by David on 2026-12-08 (`LICENSE`,
+`package.xml`, README).
 
 ### Step 3 (2026-12-08): rip per board
 
