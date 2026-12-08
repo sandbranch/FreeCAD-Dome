@@ -53,7 +53,7 @@ gone (404), and s-housing.jp refuses fetches (403)):
 Not published anywhere I found: connector design, board layout, wall
 extension height, loft member sizes, cupola size, whether 8.2 m is the sphere
 or the plan diameter, roof covering, colours. All of these are defaults here.
-No photos could be read (fetches give text only).
+(Wrong at the time: images can be downloaded with curl and looked at with Read. See "Evidence from the pictures" below.)
 
 **Geometry (pure Python, `freecad/dome/`):**
 
@@ -188,7 +188,7 @@ docstrings where each is used):
 - JP2013133585A, JP2014066112A: outer skin, membrane, outer face, vented
   cavity, insulation. Shingles, non-combustible, dark grey.
 - Still not found: eaves height, cupola size, column size, layer
-  thicknesses, colours. Photos still unread (fetches give text only).
+  thicknesses, colours (see "Evidence from the pictures" below).
 
 **What was built:**
 
@@ -262,9 +262,13 @@ house build went from 21 s to 1.9 s.
 
 **Open:**
 
-- Try the saw settings on a real saw (David).
-- Membranes; interior walls and finishes.
-- Photos or a showroom visit for eaves height, cupola size and colours.
+- Act on the evidence from the pictures (below): horizontal eaves ring,
+  wall height, cupola size, loft column cap.
+- Other dome construction systems (survey started 2026-12-08).
+
+Not on the list, by David's word (2026-12-08): membranes, interior walls
+and finishes (this is a frame construction workbench), and a saw trial (a
+first version; nobody cuts wood soon).
 
 Licence: LGPL-2.1-or-later, confirmed by David on 2026-12-08 (`LICENSE`,
 `package.xml`, README).
@@ -288,3 +292,47 @@ description). FreeCAD 26.3 headless: the 8.2 m house 0.0000 mm3 over 41,570
 pairs; the 11 m house (auto, three wings, two dormers, five beams) 3066 valid
 solids, 0.0000 mm3 over 42,748 pairs; every other preset valid without
 warnings.
+
+### Evidence from the pictures (2026-12-08)
+
+bess-dome.com has five pages: index, structure, product, history, gallery
+(`js/init.js` lists them; step 1 read only product). The gallery is a
+Juicebox player whose `config.xml` lists 50 photos (`images/img001.jpg` to
+`img050.jpg`). All were downloaded to the session scratchpad and looked at;
+they are not in the repository (not ours to ship).
+
+- History page: BESS began (1986, as Big Foot) by importing licensed domes
+  from the USA, then developed its own; over 400 built; Minister's approval
+  1990, general approval 1993; the current dome was engineered with Arup
+  (ultimate horizontal strength calculation), eight patents filed. The
+  house model is the one with the first row extended.
+- Product page, `p2_31.png`: a price table that sits inside an HTML
+  comment (no longer shown, so possibly out of date). Tax included: shell
+  kit 2x6 8.2 m 8.03 M yen, 9.5 m 9.35 M; 2x10 8.2 m 10.45 M, 9.5 m
+  11.77 M, 11 m 13.64 M. House kit 2x6 12.76 / 14.08 M, 2x10 14.74 /
+  16.28 / 19.14 M. The 11 m comes only in 2x10. Each cell has a figure in
+  brackets (2x6: ~150 cm on 8.2 m, ~99 cm on 9.5 m; 2x10: ~200, ~200,
+  ~100 cm) that the page does not explain; it reads like the rated snow
+  depth (the text says 2x10 suits snowy regions), but that is a guess.
+- `p2_11.png` (frame render): the wall is the extended first row standing
+  on black footing blocks, with horizontal girts at about four levels
+  between the wall boards. On top of the wall runs a straight horizontal
+  ring beam (wide boards, bolt plates, square black hub blocks); the dome
+  sits on it. Our model's eaves ring zigzags by 70 mm (10 hubs at 2650, 5 at
+  2720 on the 8.2 m house): it should be one horizontal ring.
+- `p2_21.png` (elevations and plans of the three sizes, drawn alike):
+  measured in pixels (77 to 79 mm per pixel): eaves about 2.2 m above the
+  plinth on 8.2 m and 2.6 m on 9.5 m (the patent's 2.6 m is for 9.5 m), so
+  the wall scales with the size (about 0.27 x plan width) instead of a
+  fixed 2650. Plinth band about 0.45 m. Cupola: a low cap about 2.6 m
+  across (3.0 m on 11 m) and 0.45 m high. Plans: five dashed radial lines
+  (five loft beams). Rhombic skylights in upper triangles, small upright
+  windows in the wall, a pair of dormer triangles above the entrance wing.
+- `p2_41.png`: vent air enters at the foot of the wall, rises in the cavity
+  and leaves under the cupola cap.
+- Gallery: `img003` the loft column is square timber with a round black
+  steel cap; beams meet on the cap, one runs through, and a short post
+  carries one beam near the stair. `img023`, `img032`, `img050`: dark grey
+  shingles laid per triangle; older domes with no wall row sit on a brick
+  riser about 0.8 m high (`img032`); glazed upper rings of triangles with
+  raised frames; round porthole windows.
