@@ -155,4 +155,5 @@ H. Almegaard, "The Roskilde Domes 2011 and 2012", IASS 2013, read in full
 - designboom: 2012, 299 m2, 128 modules, 240 nodes, 24,000 screws.
 
 The workbench's hexagon pattern (4V class II, radius 11.6 m, cut flat at
-ring 4) gives a 22.3 m base and 7.7 m height, against 22.4 and 7.8 m outer.
+ring 4, the cut moved clear of the nodes) gives a 22.6 m base and 8.2 m height,
+against 22.4 and 7.8 m outer.

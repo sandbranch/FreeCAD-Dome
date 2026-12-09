@@ -318,6 +318,13 @@ class StrapTube:
             one = sum(1 for e in short for v in e if len(self.bolt_positions(v, e)) == 1)
             self.warnings.append(f"{len(short)} short edges get shorter straps"
                                  + (f", {one} strut ends one bolt only" if one else ""))
+        tight = [e for e in self.d.edges
+                 if V.dist(self.d.verts[e[0]], self.d.verts[e[1]]) - self.setback(e[0], e)
+                 - self.setback(e[1], e) < 2 * (P.bolt_first + P.washer / 2)]
+        if tight:
+            self.warnings.append(f"{len(tight)} edges leave too little strut between their tubes for a "
+                                 "bolt at each end: tubes, straps and bolts meet there (the sill of a flat "
+                                 "cut); use hub plates, or another BaseRing")
         big = [self.tube_radius(v) for v in range(len(self.d.verts)) if self.tube_radius(v) > self.rc + 1e-6]
         if big:
             dmax = 2 * max(big) * math.cos(math.pi / 24)
@@ -380,9 +387,20 @@ class StarPlate:
         xs = [P.screw_first + stagger + i * P.screw_spacing for i in range(2)]
         a = self.arm(v, e)
         xs = [x for x in xs if x + P.screw <= a]
-        if not xs:
-            xs = [a / 2 + (0.0 if lay == 1 else min(a / 4, P.screw * 2))]
-        return xs
+        if lay == 1:
+            if not xs:
+                # A short arm: one screw, in its middle (or nearer the hub
+                # when an inner star needs the room beside it).
+                xs = [a / 2 - (1.25 * P.screw if self.p.layers == "both" else 0.0)]
+        else:
+            # The inner screws stay 2.5 screws from every outer one, so the
+            # two never meet inside the strut; none where there is no room.
+            outer = self.screw_positions(v, e, 1)
+            ok = lambda x: P.screw / 2 <= x <= a - P.screw / 2 and all(abs(x - o) >= 2.5 * P.screw for o in outer)
+            xs = [x for x in xs if ok(x)]
+            if not xs:
+                xs = [x for x in (o + 2.5 * P.screw for o in outer) if ok(x)][:1]
+        return [x for x in xs if P.screw / 2 <= x]
 
     def _neighbours(self, v):
         """Edges at v in turn round the hub axis."""
@@ -580,6 +598,16 @@ def _build_panels(spec, dome):
             fw.drills.append((q, [("board", f, e) for f in dome.edge_faces[e]] +
                               [("arm", v, e) for v in e] + [("bolt head",) + q.tag[1:],
                                                             ("bolt nut",) + q.tag[1:]]))
+    if panels.tubes:
+        # The first bolt from each hub is the nearest place clear of that
+        # hub's tube; where the two overlap, no bolt is clear of both.
+        short = [e for e in dome.edges if len(dome.edge_faces[e]) == 2 and
+                 panels.first_bolt(e[0], e) + panels.first_bolt(e[1], e)
+                 > V.dist(dome.verts[e[0]], dome.verts[e[1]]) - fp.washer]
+        if short:
+            fw.warnings.append(f"{len(short)} edges are too short for a tube hub at each end and a bolt "
+                               "clear of both: tubes and bolts meet there (the sill of a flat cut); use "
+                               "hub plates, or another BaseRing")
     return fw
 
 

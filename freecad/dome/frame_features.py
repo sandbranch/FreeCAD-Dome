@@ -52,6 +52,14 @@ PRESETS = {
     "Hexagon dome 4V, 8 m: framed panels on hub plates": dict(
         System="panels", Connector="hub plates", Diameter=8000, Frequency=4, Subdivision="II",
         Pattern="hexagons", BaseRing=4, Lumber="2x6 (38 x 140)"),
+    # Rounder: the same pattern cut lower (2/3 of the sphere's height, the
+    # lowest panels leaning in), and a finer 6V hemisphere.
+    "Hexagon dome 4V, 8 m, 2/3 sphere: framed panels on hub plates": dict(
+        System="panels", Connector="hub plates", Diameter=8000, Frequency=4, Subdivision="II",
+        Pattern="hexagons", BaseRing=6, Lumber="2x6 (38 x 140)"),
+    "Hexagon dome 6V, 10 m, hemisphere: framed panels on hub plates": dict(
+        System="panels", Connector="hub plates", Diameter=10000, Frequency=6, Subdivision="I",
+        Pattern="hexagons", BaseRing=9, Lumber="2x6 (38 x 140)"),
     "3V 5/8, 8 m, 2x6 panels on tube hubs": dict(System="panels", Connector="tube hubs",
                                                  Diameter=8000, Frequency=3, BaseRing=5,
                                                  Lumber="2x6 (38 x 140)"),

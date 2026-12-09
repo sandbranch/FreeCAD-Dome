@@ -129,3 +129,40 @@ def test_extended_dome_frame_wall_row_on_a_cylinder_without_overlap():
     assert 2 * max(math.hypot(x, y) for x, y in d.floor_polygon) == pytest.approx(8200, abs=5)
     assert not fw.warnings
     assert overlaps([q for v in fw.parts.values() for q in v]) == []
+
+
+def test_hexagon_cuts_leave_no_slivers_and_stay_flat():
+    import math
+    from freecad.dome import vec as V
+    for f, sub, R in ((4, "II", 4000), (6, "I", 5000)):
+        for br in range(2, g.dual_ring_count(f, "icosahedron", sub)):
+            d = g.build_dome(g.DomeParams(radius=R, frequency=f, subdivision=sub, pattern="hexagons",
+                                          base_ring=br))
+            assert max(v[2] for v in d.verts) - d.z_floor > 0
+            for fc in d.faces:
+                P = [d.verts[i] for i in fc]
+                n = V.unit(V.cross(V.sub(P[1], P[0]), V.sub(P[2], P[0])))
+                assert max(abs(V.dot(V.sub(q, P[0]), n)) for q in P) < 1e-6
+            # every panel at the sill keeps real height (no sliver), on cuts up
+            # to 0.9 of the sphere's height (above that the dome is nearly closed)
+            if max(v[2] for v in d.verts) - d.z_floor > 1.8 * R:
+                continue
+            tall = max(max(d.verts[i][2] for i in fc) - min(d.verts[i][2] for i in fc) for fc in d.faces)
+            for fc in d.faces:
+                zs = [d.verts[i][2] - d.z_floor for i in fc]
+                if min(zs) < 1e-6:
+                    assert max(zs) > 0.08 * tall
+
+
+def test_taller_hexagon_domes_frame_without_overlap():
+    for f, sub, R, br in ((4, "II", 4000, 6), (4, "II", 4000, 7), (6, "I", 5000, 9)):
+        dome = g.DomeParams(radius=R, frequency=f, subdivision=sub, pattern="hexagons", base_ring=br)
+        for con, system, w, dp in (("hub plates", "panels", 38, 140), ("star plates", "struts", 70, 70)):
+            fw = F.build(F.Spec(dome=dome, system=system, connector=con, width=w, depth=dp))
+            assert overlaps([q for v in fw.parts.values() for q in v]) == []
+
+
+def test_tube_hubs_warn_on_edges_too_short_for_them():
+    dome = g.DomeParams(radius=5000, frequency=6, subdivision="I", pattern="hexagons", base_ring=12)
+    fw = F.build(F.Spec(dome=dome, system="panels", connector="tube hubs"))
+    assert any("too short for a tube hub" in w for w in fw.warnings)

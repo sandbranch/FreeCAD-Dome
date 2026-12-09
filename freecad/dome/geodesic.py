@@ -396,6 +396,78 @@ def dual_ring_count(frequency, polyhedron="icosahedron", subdivision="I"):
     return ring_count(frequency, polyhedron, subdivision)
 
 
+STUB = 0.15     # a cut closer than this share of an edge to a node is a stub
+
+
+def _clearance(zc, pts, faces):
+    """The least share of a cut edge between the plane z = zc and the
+    nearer of its nodes, leaving out upper nodes with two edges going down
+    (`_snap_down` removes their stubs exactly)."""
+    nb = {}
+    for f in faces:
+        for t0, t1 in zip(f, f[1:] + f[:1]):
+            nb.setdefault(t0, set()).add(t1)
+            nb.setdefault(t1, set()).add(t0)
+    c = 1.0
+    for t0, ns in nb.items():
+        for t1 in ns:
+            z0, z1 = pts[t0][2], pts[t1][2]
+            if not z1 < zc < z0:
+                continue
+            u = (z0 - zc) / (z0 - z1)              # share at the upper node
+            c = min(c, 1 - u)
+            if sum(1 for n in nb[t0] if pts[n][2] < zc) != 2:
+                c = min(c, u)
+    return c
+
+
+def _clear_cut(z0, pts, faces, size):
+    """The flat cut, moved if it leaves a stub that `_snap_down` cannot
+    remove (a node just under the cut, or just over it with one edge
+    going down): then
+    the nearest height within half of `size` of it whose clearance is at
+    least STUB, or failing that the best one."""
+    if _clearance(z0, pts, faces) >= STUB:
+        return z0
+    hs = sorted(set(round(q[2], 6) for q in pts))
+    cands = [m for m in ((a + b) / 2 for a, b in zip(hs, hs[1:])) if abs(m - z0) <= 0.5 * size]
+    grid = sorted({z0 + size * k / 40 for k in range(-20, 21)} | set(cands), key=lambda m: abs(m - z0))
+    ok = [m for m in grid if _clearance(m, pts, faces) >= STUB]
+    return ok[0] if ok else max(grid, key=lambda m: _clearance(m, pts, faces))
+
+
+def _snap_down(zc, pts, faces, normals):
+    """Nodes just above the cut (a downward edge cut within STUB of them)
+    slide down to the cut along the line where their two upper faces meet:
+    both stay flat, and the face below, which kept only a sliver, loses
+    it. Returns the moved points."""
+    pts = list(pts)
+    at = {}
+    for fi, f in enumerate(faces):
+        for t in f:
+            at.setdefault(t, []).append(fi)
+    nb = {}
+    for f in faces:
+        for t0, t1 in zip(f, f[1:] + f[:1]):
+            nb.setdefault(t0, set()).add(t1)
+            nb.setdefault(t1, set()).add(t0)
+    for t, q in enumerate(list(pts)):
+        if q[2] <= zc or t not in at or len(at[t]) != 3:
+            continue
+        down = [u for u in nb[t] if pts[u][2] < zc]
+        if len(down) != 2 or min((q[2] - zc) / (q[2] - pts[u][2]) for u in down) >= STUB:
+            continue
+        lower = [fi for fi in at[t] if all(u in faces[fi] for u in down)]
+        if len(lower) != 1:
+            continue
+        a, b = [normals[fi] for fi in at[t] if fi != lower[0]]
+        d = V.cross(a, b)
+        if abs(d[2]) < 1e-9:
+            continue
+        pts[t] = V.add(q, V.mul(d, (zc - q[2]) / d[2]))
+    return pts
+
+
 def build_dual(p):
     """The Goldberg dual of the geodesic sphere: one face per geodesic hub
     (12 pentagons, or 6 squares on the octahedron, and hexagons), one node
@@ -446,6 +518,8 @@ def build_dual(p):
     # cut makes the sill.
     zc = sum(sv[v][2] for v in range(len(sv)) if ring_v[v] == p.base_ring) / \
         sum(1 for v in range(len(sv)) if ring_v[v] == p.base_ring) * p.radius
+    zc = _clear_cut(zc, pts, faces, p.radius / p.frequency)
+    pts = _snap_down(zc, pts, faces, [V.unit(q) for q in sv])
     verts, index = [], {}
 
     def node(key, q):
@@ -462,7 +536,7 @@ def build_dual(p):
             in0, in1 = q0[2] >= zc - 1e-9, q1[2] >= zc - 1e-9
             if in0:
                 poly.append(node(("n", t0), q0))
-            if in0 != in1:
+            if in0 != in1 and abs(q0[2] - zc) > 1e-9 and abs(q1[2] - zc) > 1e-9:
                 s_ = (zc - q0[2]) / (q1[2] - q0[2])
                 q = V.add(q0, V.mul(V.sub(q1, q0), s_))
                 poly.append(node(("c", min(t0, t1), max(t0, t1)), (q[0], q[1], zc)))

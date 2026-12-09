@@ -704,7 +704,16 @@ class Panels:
                 xs = [x0 + span * i / k for i in range(k + 1)]
         else:
             return []
-        return [V.add(a, V.mul(u, x)) for x in sorted(xs)]
+        # Bolts closer than a washer and 10 mm (both hubs' bolts on an edge
+        # a flat cut made short) become one.
+        merged = []
+        for x in sorted(xs):
+            if merged and x - merged[-1][-1] < fp.washer + 10.0:
+                merged[-1].append(x)
+            else:
+                merged.append([x])
+        xs = [sum(g) / len(g) for g in merged]
+        return [V.add(a, V.mul(u, x)) for x in xs]
 
     def _bolt_centre(self, e, p):
         fp = self.fp

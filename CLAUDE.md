@@ -419,8 +419,9 @@ The workbench has two parts, never to be mixed:
   the Goldberg dual, nodes where three tangent planes meet, so every
   panel is exactly flat (measured 1e-11 mm); cut flat by the plane through
   ring `base_ring`'s geodesic hubs, faces clipped (a clipped face stays
-  flat). 4V class II, R 11.6 m, ring 4: base 22.3 m, height 7.7 m, against
-  the Roskilde Dome 2012's 22.4 and 7.8 m (docs/loads-and-eurocode5.md).
+  flat). 4V class II, R 11.6 m, ring 4: base 22.6 m, height 8.2 m, against
+  the Roskilde Dome 2012's 22.4 and 7.8 m (docs/loads-and-eurocode5.md;
+  22.3 and 7.7 before the cut was moved clear of the nodes, below).
   Panels framing, `face_edges`, `_edges`, `_classify`, `face_normal`
   (Newell) now take polygons. Struts alone on hexagons warn (a mechanism).
 - Short edges (the flat cut's sill): straps, star arms and panel arm bolts
@@ -440,3 +441,25 @@ The workbench has two parts, never to be mixed:
 - Docs: loads-and-eurocode5.md, timber-materials.md, gridforge.md (how
   GridForge complements this: joints, joint and panel stiffness back into
   the frame, shell buckling; it needs orthotropic materials first).
+- Rounder hexagon domes (David: "could we go more spherical with them?"):
+  any `BaseRing` works, from a shallow cap to nearly the whole sphere, and
+  a higher frequency gives smaller, rounder facets. Presets: 4V 8 m at 2/3
+  of the sphere (ring 6, 5.2 m high, 7.8 m base) and 6V 10 m hemisphere
+  (ring 9, 196 panels). A plane through a ring's hubs often runs just past
+  a row of nodes, leaving sliver panels (76 mm high on 4V 4 m ring 6) and
+  stub edges (29 mm). Two fixes, panels still flat to 1e-10 mm:
+  `_snap_down` slides a node just above the cut with two edges going down
+  onto the cut along the line of its two upper faces (both stay flat, the
+  sliver below vanishes); stubs no slide can remove (a node just below,
+  or just above with one edge down) move the plane (`_clear_cut`, to the
+  nearest height within half a face where every cut is at least 15 % from
+  a node). Bolts closer than a washer and 10 mm merge (`bolt_points`);
+  inner star screws keep 2.5 screws from the outer ones. Tube hubs and
+  strap tubes on sill edges too short for a tube at each end and a bolt
+  between warn and name hub plates. Hub plates are clean on every cut.
+  Exact overlap: zero for hub plates, tube hubs, bolted panels, star
+  plates and strap tube on 4V rings 5 to 7 and 6V ring 9 (4 m and 5 m).
+- Snow codes researched beyond Sweden: docs/snow-canada-alaska.md (NBC
+  2020 and 2025, which has a dome rule; IBC/ASCE 7 in Alaska),
+  docs/snow-japan-nordics.md (Japan's Order Art. 86 and Notice 1455,
+  Norway, Finland, Denmark, Iceland). Not in the code yet.
