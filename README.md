@@ -1,6 +1,6 @@
 # Dome: geodesic dome frameworks and timber dome houses for FreeCAD
 
-A FreeCAD workbench in two parts:
+A FreeCAD workbench in two parts. Website: https://sandbranch.github.io/FreeCAD-Dome/
 
 1. **The framework** (`Dome framework`): the frame of any geodesic dome, as
    members and connectors, built by one of the real construction systems
@@ -235,7 +235,8 @@ Manager from this repository. Then switch to the **Dome** workbench:
 - **Link domes** joins two dome houses standing apart by a passage (see
   below).
 - **Join domes** joins two dome houses that overlap, so they open straight
-  into each other (see below).
+  into each other; **Fit and join domes** first sizes and places the second
+  so the seam ends on hubs (see below).
 
 The tree shows a Dome holding every value, with fifteen parts under it
 (frame, sheathing, glazing, insulation, connectors, battens, roof boards,
@@ -256,11 +257,12 @@ ways to put them together:
   plane, and two wall cylinders meet in vertical lines, so the seam is one
   vertical plane through the two points where the floor outlines cross;
   in plan the house is the union of the outlines. Each dome is cut back to
-  its side of the seam, and the seam holds a wall (closing the shell where
-  the two domes' sections differ) and an arch of straight segments round the
-  opening. Hubs and bolts the seam would cut are left out whole, glazed
+  its side of the seam, and the seam holds one flat wall with a round-arched
+  doorway in a plain casing, the widest that fits inside both frames (at
+  most 3 m). Hubs and bolts the seam would cut are left out whole, glazed
   triangles at the seam are clad instead, and the slabs meet under the
-  seam. The more the domes overlap, the wider the opening. The fixings of
+  seam. **Fit and join domes** sizes and places the second dome, as little
+  as it can, so each seam ends on a floor hub of both domes. The fixings of
   the cut boards to the seam are not modelled yet. How builders join domes,
   and what is and is not documented, is in `docs/joined-domes.md`.
 - **Linked** (Link domes): the domes stand apart and a passage joins them:
@@ -285,8 +287,11 @@ These are defaults, not published figures. Change them in the properties:
   square column, with 45 x 200 joists at 455 mm; the void is 144 degrees.
 - **Stair.** 800 mm radius, 200 mm rise.
 - **Cupola.** The apex triangles are lifted 600 mm on 90 mm walls.
-- **Wings.** 2.7 m wide, projecting 1.8 m beyond the plan, with 2.4 m walls
-  under a 30 degree gable.
+- **Wings.** Read off photographs of built dome houses: 3.3 m wide,
+  projecting 1.8 m beyond the plan, walls leaning in 14 degrees to a knee
+  at 2.6 m under a 20 degree gable (`ExtensionStyle` also gives the alpine
+  A-frame and a plain gable; `ExtensionInset` makes a porch,
+  `ExtensionOpenEnd` a drive-in).
 - **Printed hubs.** 45 mm struts, 50 mm sockets, 4 mm walls, 0.4 mm
   clearance.
 
@@ -302,7 +307,7 @@ These are defaults, not published figures. Change them in the properties:
 ## Tests
 
 ```sh
-python3 -m pytest tests          # geometry, framing, saw, struts, exact overlaps (80 tests)
+python3 -m pytest tests          # geometry, framing, saw, struts, exact overlaps (151 tests)
 tests/run_freecad_tests.sh       # plus FreeCAD headless and GUI (Flatpak FreeCAD 26.3)
 ```
 

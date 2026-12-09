@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dome for FreeCAD</title>
+<meta name="claude:search" content="The website of Dome, a free FreeCAD workbench for geodesic dome frameworks and timber dome houses. It shows the connector systems, dome shapes, the finished dome house with its entrances, joined and linked domes, the presets and how to install it. Dark shingle-grey bands with timber-coloured accents and large 3D renders, like a builder's catalogue.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: a maker's project site, practical and proud of the build
+   IDEA a timber-frame builder's catalogue sheet: shingle-grey bands, timber stock, numbered plates
+   PICTURE the two parts side by side in the first screen: the bare framework and the finished house
+   COLOUR shingle charcoal ground for bands, white sheets for renders, timber #c98a4b support, glass blue accent
+   TYPE Barlow Condensed for titles (stencilled timber stamps), Barlow for text
+   LAYOUT title and key figures across the top, the two plates beneath; phone: title, plates stacked, figures */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#15181c);--ink:light-dark(#1b1e22,#e9e6e1);--mute:light-dark(#5b6068,#a7abb2);--band:#24282e;--band2:#2e333a;--bandink:#f1ede6;--wood:#c98a4b;--wood2:light-dark(#9a5f27,#dca56b);--glass:#7fb3d5;--rule:light-dark(#e2ddd5,#2c3036);--sheet:#ffffff}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Barlow,system-ui,sans-serif;overflow-x:clip}
+img{max-width:100%;display:block}
+a{color:var(--wood2)}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;letter-spacing:-.01em;text-wrap:balance;margin:0}
+h1{font-size:clamp(40px,6vw,72px)}
+h2{font-size:clamp(32px,4vw,46px);margin-bottom:14px}
+h3{font-size:24px;margin:0 0 6px}
+p{margin:0 0 14px;max-width:68ch}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding:clamp(32px,5vw,72px) max(5vw,16px)}
+.dark{background:var(--band);color:var(--bandink)}
+.dark a{color:#e8b27a}
+.dark .mute{color:#b9bcc2}
+.mute{color:var(--mute)}
+nav{position:sticky;top:0;z-index:5;background:var(--band);color:var(--bandink);border-bottom:1px solid #3a3f47}
+nav .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;padding:10px max(5vw,16px)}
+nav b{font:700 24px "Barlow Condensed",sans-serif;margin-right:auto;color:#fff}
+nav b span{color:var(--wood)}
+nav a{color:#d8d4cc;text-decoration:none;font-weight:500;padding:8px 0}
+nav a:hover,nav a:focus-visible{color:#fff;text-decoration:underline}
+.hero .lede{font-size:19px;max-width:60ch;color:#d9d5ce;margin-top:16px}
+.top{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:28px;align-items:end}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 22px}
+.figs div{border-top:2px solid var(--wood);padding-top:6px}
+.figs strong{display:block;font:700 34px/1 "Barlow Condensed",sans-serif;color:#fff;white-space:nowrap}
+.figs span{color:#b9bcc2;font-size:14.5px}
+.plates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:34px}
+.plate{background:var(--sheet);border-radius:6px;overflow:hidden;color:#1b1e22}
+.plate img{width:100%;aspect-ratio:16/10;object-fit:cover}
+.plate p{margin:0;padding:10px 14px 12px;font-size:15px;max-width:none}
+.plate p b{font-family:"Barlow Condensed",sans-serif;font-size:19px;margin-right:6px;color:#8a5420}
+.btns{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:4px;background:var(--wood);color:#1b1e22 !important;font-weight:600;text-decoration:none}
+.btn.ghost{background:transparent;color:#f1ede6 !important;border:1.5px solid #6b7078}
+.btn:focus-visible{outline:3px solid var(--glass);outline-offset:2px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:clamp(20px,4vw,48px);align-items:start}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:22px}
+.grid.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+figure{margin:0;background:var(--sheet);border:1px solid var(--rule);border-radius:6px;overflow:hidden}
+.dark figure{border-color:#3a3f47}
+figure img{width:100%;aspect-ratio:16/10;object-fit:cover}
+figcaption{padding:9px 12px 11px;font-size:14.5px;line-height:1.45;color:#3c4148}
+figcaption b{color:#1b1e22}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+.dark th,.dark td{border-color:#3d424a}
+th{font-weight:600;font-size:14px;color:var(--mute)}
+.dark th{color:#b9bcc2}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+ul{padding-left:20px;margin:0 0 14px}
+li{margin-bottom:6px;max-width:70ch}
+code{font-size:.92em;background:light-dark(#f3efe8,#23272d);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+.dark code{background:#353a42}
+pre{background:#1b1e22;color:#e9e6e1;padding:14px 16px;border-radius:6px;overflow-x:auto;font-size:14px;line-height:1.5}
+.cols{columns:2 300px;column-gap:40px}
+.cols li{break-inside:avoid}
+.note{border-left:3px solid var(--wood);padding:4px 0 4px 14px;color:var(--mute);font-size:15px}
+footer .wrap{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:28px}
+@media(max-width:900px){.top,.two,footer .wrap{grid-template-columns:minmax(0,1fr)}.grid.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.plates,.grid,.grid.four{grid-template-columns:minmax(0,1fr)}nav .wrap{gap:0 14px}nav a{font-size:15px}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);text-align:left;color:var(--mute);flex:none;max-width:45%}}
+</style>
+</head>
+<body>
+<nav><div class="wrap"><b>Dome <span>for FreeCAD</span></b><a href="#framework">Framework</a><a href="#house">Dome house</a><a href="#several">Several domes</a><a href="#presets">Presets</a><a href="#install">Install</a><a href="https://github.com/sandbranch/FreeCAD-Dome">GitHub</a></div></nav>
+
+<header class="band dark hero"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Geodesic domes, down to the last bolt</h1>
+      <p class="lede">A free FreeCAD workbench in two parts: the frame of any geodesic dome, built by real construction systems, and a finished timber dome house. Every member, connector and board is a solid you can cut, and nothing overlaps.</p>
+      <div class="btns"><a class="btn" href="#install">Install it</a><a class="btn ghost" href="https://github.com/sandbranch/FreeCAD-Dome">Source on GitHub</a></div>
+    </div>
+    <div class="figs">
+      <div><strong>8</strong><span>connector systems, strap tubes to ball hubs</span></div>
+      <div><strong>1 to 8V</strong><span>class I and II, icosahedron or octahedron, hexagons</span></div>
+      <div><strong>0.0000 mm³</strong><span>overlap over about 41,600 solid pairs in the house</span></div>
+      <div><strong>LGPL-2.1</strong><span>free to use, change and share</span></div>
+    </div>
+  </div>
+  <div class="plates">
+    <div class="plate"><img src="img/frame_overview.jpg" alt="A geodesic dome framework of timber struts on steel strap tube hubs"><p><b>1</b>The framework: struts on welded strap tube hubs, every strut a square cut.</p></div>
+    <div class="plate"><img src="img/wing_leaning.jpg" alt="A finished timber dome house with shingles, paired glazed triangles, a cupola and a leaning entrance wing"><p><b>2</b>The dome house: 3V 5/8 on a 15-sided plan, with roof, loft, cupola and wings.</p></div>
+  </div>
+</div></header>
+
+<section class="band" id="framework"><div class="wrap">
+  <div class="two">
+    <div>
+      <h2>The framework: any dome, any construction system</h2>
+      <p>One <b>Dome framework</b> object holds the geometry (sphere, frequency, polyhedron, class, where to cut, a level base), the member system and the connector. It gives every member to cut and every hub to make.</p>
+      <p>Every strut lies in its edge's radial plane, which holds both hub axes, so straps, bolt directions and square end cuts follow exactly. Where struts crowd a hub, that hub gets a larger tube, and the framework says so.</p>
+      <p class="note">Which designs are free, which products are sold, and every published number behind the catalogue (with the date it was read) are in the repository's connector catalogue and patent notes. Values a maker does not publish are ours and marked so.</p>
+    </div>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>System</th><th>Connector</th><th>Built like</th></tr></thead>
+      <tbody>
+        <tr><td data-l="System">Struts</td><td data-l="Connector">Strap tube: a tube on the hub axis, a pair of welded straps per strut, two bolts</td><td data-l="Built like">Timberline, US4491437</td></tr>
+        <tr><td data-l="System">Struts</td><td data-l="Connector">Printed hubs, one STL per hub type</td><td data-l="Built like">our own design</td></tr>
+        <tr><td data-l="System">Struts</td><td data-l="Connector">Star plates on the strut faces, screws through each arm</td><td data-l="Built like">VikingDome STAR</td></tr>
+        <tr><td data-l="System">Struts</td><td data-l="Connector">Ball hubs, 5- and 6-way, from the maker's drawings</td><td data-l="Built like">Hubs (UK)</td></tr>
+        <tr><td data-l="System">Struts</td><td data-l="Connector">Sleeve hub: U-channels locked by tapered pins</td><td data-l="Built like">US4262461, expired</td></tr>
+        <tr><td data-l="System">Panels</td><td data-l="Connector">Tube hubs, hub plates or bolted panels</td><td data-l="Built like">BESS DOME, Good Karma, Cathedralite</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+  <div class="grid">
+    <figure><img src="img/frame_hub_out.jpg" alt="Strap tube hub" loading="lazy"><figcaption><b>Strap tube hub.</b> Tube and straps welded as one, drilled for the bolts.</figcaption></figure>
+    <figure><img src="img/frame_star_hub.jpg" alt="Star plate hub" loading="lazy"><figcaption><b>Star plates.</b> Flat steel stars on the outer and inner faces.</figcaption></figure>
+    <figure><img src="img/frame_ballhub_in.jpg" alt="Ball hub from inside" loading="lazy"><figcaption><b>Ball hub.</b> A ball connector on each stick, M6 screw and wing nut.</figcaption></figure>
+    <figure><img src="img/frame_sleeve_hub.jpg" alt="Sleeve hub" loading="lazy"><figcaption><b>Sleeve hub.</b> A bolted U-channel per strut end, pinned in the sleeve.</figcaption></figure>
+    <figure><img src="img/frame_printed_hub.jpg" alt="Printed hub" loading="lazy"><figcaption><b>Printed hub.</b> Exported as STL, named with how many to print.</figcaption></figure>
+    <figure><img src="img/frame_panel_hub.jpg" alt="Panel tube hub" loading="lazy"><figcaption><b>Panel tube hub.</b> One arm per edge, both boards bolted to it.</figcaption></figure>
+  </div>
+</div></section>
+
+<section class="band dark"><div class="wrap">
+  <h2>Shapes beyond the classic dome</h2>
+  <p>Frequencies 1 to 8, class I or II subdivision, icosahedron or octahedron, any ring to cut at, a whole sphere, and the hexagon pattern (the Goldberg dual), whose every panel is exactly flat. A structural check runs a pin-jointed truss under Swedish snow loads and checks the struts in Eurocode 5.</p>
+  <div class="grid four">
+    <figure><img src="img/frame_class2.jpg" alt="Class II 4V dome" loading="lazy"><figcaption><b>Class II 4V.</b> Crowded hubs get larger tubes.</figcaption></figure>
+    <figure><img src="img/frame_octa.jpg" alt="Octahedral dome" loading="lazy"><figcaption><b>Octahedral 4V.</b> A level base by construction.</figcaption></figure>
+    <figure><img src="img/frame_hexagon_8m.jpg" alt="Hexagon dome" loading="lazy"><figcaption><b>Hexagons.</b> Flat panels to 1e-10 mm.</figcaption></figure>
+    <figure><img src="img/frame_hexagon_22m.jpg" alt="Large hexagon dome" loading="lazy"><figcaption><b>22 m hexagon dome.</b> Compared with the Roskilde Dome, 2012.</figcaption></figure>
+  </div>
+</div></section>
+
+<section class="band" id="house"><div class="wrap">
+  <div class="two">
+    <div>
+      <h2>The dome house, from a modern example</h2>
+      <p>A 3V 5/8 sphere of 105 triangles on a 15-sided plan, the lowest row standing on a cylinder wall, as on the BESS DOME (R.C.CORE, Japan, since 1989) and in its maker's patents. Three plan widths, 8.2, 9.5 and 11 m.</p>
+      <p>Framed panels with two boards on every inner edge, tube hubs, sheathing, a vented roof, glazed triangles in pairs, a loft on a centre column with a spiral stair, a cupola, dormers, a foundation and entrance wings.</p>
+      <p>The <b>cut list</b> gives every board for a real saw: rip bevel, mitre and tilt, rebuilt from those settings alone in the tests and compared with the exact board. The 8.2 m house has 27 board types; every end cut fits a mitre saw, the rip a band saw.</p>
+    </div>
+    <figure><img src="img/dome_frame.jpg" alt="The framed panels of the dome house with loft and cupola walls"><figcaption><b>The house frame.</b> Framed panels, the loft floor on its beams and the cupola walls.</figcaption></figure>
+  </div>
+  <div class="grid">
+    <figure><img src="img/dome_loft.jpg" alt="Under the loft" loading="lazy"><figcaption><b>Under the loft.</b> Centre column, radiating beams, spiral stair.</figcaption></figure>
+    <figure><img src="img/dome_wall.jpg" alt="Wall and insulation" loading="lazy"><figcaption><b>Wall and insulation.</b> A hub in the wall row.</figcaption></figure>
+    <figure><img src="img/dome_cupola.jpg" alt="The cupola" loading="lazy"><figcaption><b>The cupola.</b> The five apex triangles raised on walls.</figcaption></figure>
+  </div>
+  <h3 style="margin-top:36px">Entrances and side houses</h3>
+  <p>Read off photographs of built dome houses: side walls leaning in to a knee under a low gable (the default), a tall alpine A-frame, an end wall set back as a porch, or an open end.</p>
+  <div class="grid">
+    <figure><img src="img/wing_leaning.jpg" alt="Leaning wing" loading="lazy"><figcaption><b>Leaning.</b> 14 degrees to a knee at 2.6 m, 3.3 m wide.</figcaption></figure>
+    <figure><img src="img/wing_porch.jpg" alt="Wing with porch" loading="lazy"><figcaption><b>With a porch.</b> The end wall 1.2 m back under the roof.</figcaption></figure>
+    <figure><img src="img/wing_aframe.jpg" alt="A-frame entrance" loading="lazy"><figcaption><b>Alpine A-frame.</b> About 70 degrees, 5.8 m high.</figcaption></figure>
+  </div>
+</div></section>
+
+<section class="band dark" id="several"><div class="wrap">
+  <h2>Several domes, one house</h2>
+  <div class="two">
+    <div>
+      <p><b>Joined:</b> domes overlap and open into each other like adjoining rooms. Two spheres meet in a plane, so one flat seam wall with an arched doorway closes both shells. <b>Fit and join domes</b> sizes and places the second dome so each seam ends on a floor hub of both.</p>
+      <p><b>Linked:</b> domes stand apart, joined by a passage of two half-wings meeting flush halfway.</p>
+      <p>Move a dome and run the command again: every seam or passage follows.</p>
+    </div>
+    <figure><img src="img/join.jpg" alt="An 11 m dome house with a 7.5 m dome joined on each side"><figcaption><b>Joined domes.</b> 11 m in the middle, 7.5 m each side, 3 m doorways.</figcaption></figure>
+  </div>
+  <div class="grid">
+    <figure><img src="img/join_opening.jpg" alt="Through the doorway between joined domes" loading="lazy"><figcaption><b>Through the doorway.</b> 3.0 m wide, 3.6 m high.</figcaption></figure>
+    <figure><img src="img/cluster.jpg" alt="Three dome houses linked by passages" loading="lazy"><figcaption><b>Linked by passages.</b> 8.2, 9.5 and 6.5 m plans.</figcaption></figure>
+    <figure><img src="img/carport_side.jpg" alt="A dome-house carport with glazed sides" loading="lazy"><figcaption><b>A carport.</b> An illustration: open wing, glass sides, storage loft.</figcaption></figure>
+  </div>
+</div></section>
+
+<section class="band" id="presets"><div class="wrap">
+  <h2>Presets to start from</h2>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Preset</th><th>Sphere</th><th style="text-align:right">Plan width</th><th style="text-align:right">Height</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td data-l="Preset">Dome house, 8.2 m</td><td data-l="Sphere">3V 5/8, 105 triangles</td><td class="n" data-l="Plan">8.20 m</td><td class="n" data-l="Height">6.10 m</td><td data-l="Notes">2x6, 51.3 m² ground floor</td></tr>
+      <tr><td data-l="Preset">Dome house, 9.5 m</td><td data-l="Sphere">3V 5/8</td><td class="n" data-l="Plan">9.50 m</td><td class="n" data-l="Height">6.65 m</td><td data-l="Notes">2x6, 68.8 m²</td></tr>
+      <tr><td data-l="Preset">Dome house, 11 m</td><td data-l="Sphere">3V 5/8</td><td class="n" data-l="Plan">11.00 m</td><td class="n" data-l="Height">7.28 m</td><td data-l="Notes">2x10, 92.3 m²</td></tr>
+      <tr><td data-l="Preset">3V 3/8 dome, 6 m</td><td data-l="Sphere">3V, 75 triangles</td><td class="n" data-l="Plan">5.91 m</td><td class="n" data-l="Height">2.49 m</td><td data-l="Notes">2x4</td></tr>
+      <tr><td data-l="Preset">2V hemisphere, 5 m</td><td data-l="Sphere">2V, 40 triangles</td><td class="n" data-l="Plan">5.00 m</td><td class="n" data-l="Height">2.50 m</td><td data-l="Notes">2x4</td></tr>
+      <tr><td data-l="Preset">4V hemisphere, 10 m</td><td data-l="Sphere">4V, 160 triangles</td><td class="n" data-l="Plan">10.00 m</td><td class="n" data-l="Height">5.00 m</td><td data-l="Notes">2x6, loft</td></tr>
+      <tr><td data-l="Preset">Class II 4V dome, 8 m</td><td data-l="Sphere">class II 4V, 120 triangles</td><td class="n" data-l="Plan">8.38 m</td><td class="n" data-l="Height">4.70 m</td><td data-l="Notes">2x6</td></tr>
+      <tr><td data-l="Preset">Octahedral 4V hemisphere, 6 m</td><td data-l="Sphere">octahedral 4V, 64 triangles</td><td class="n" data-l="Plan">6.00 m</td><td class="n" data-l="Height">3.00 m</td><td data-l="Notes">2x4</td></tr>
+      <tr><td data-l="Preset">Whole sphere 3V, 4 m</td><td data-l="Sphere">3V, 180 triangles</td><td class="n" data-l="Plan">none</td><td class="n" data-l="Height">4.00 m</td><td data-l="Notes">no floor</td></tr>
+      <tr><td data-l="Preset">Greenhouse 2V, 4 m</td><td data-l="Sphere">2V</td><td class="n" data-l="Plan">4.00 m</td><td class="n" data-l="Height">2.00 m</td><td data-l="Notes">printed hubs, 4 types</td></tr>
+      <tr><td data-l="Preset">Garden dome 3V 5/8, 5 m</td><td data-l="Sphere">3V 5/8</td><td class="n" data-l="Plan">4.91 m</td><td class="n" data-l="Height">2.97 m</td><td data-l="Notes">printed hubs, 9 types</td></tr>
+    </tbody>
+  </table></div>
+  <p class="mute" style="margin-top:12px">Heights run from the floor to the frame line at the apex. Choose Custom to set every value yourself; the framework has presets of its own.</p>
+</div></section>
+
+<section class="band dark" id="install"><div class="wrap two">
+  <div>
+    <h2>Install and use</h2>
+    <p>Put the repository folder in FreeCAD's <code>Mod</code> directory, or add the repository in the Addon Manager. Then switch to the <b>Dome</b> workbench. Tested on FreeCAD 1.1.4 and 26.3.</p>
+    <pre>git clone https://github.com/sandbranch/FreeCAD-Dome.git</pre>
+    <p>Every value is a property you can edit; recompute and the whole house follows. Each of the fifteen parts can be hidden, coloured and exported on its own.</p>
+  </div>
+  <div>
+    <h3>Commands</h3>
+    <ul>
+      <li><b>Dome framework</b>: a frame with any connector.</li>
+      <li><b>Dome house</b> and <b>Dome from a preset</b>.</li>
+      <li><b>Cut list</b>: members, hubs and boards, saved as CSV.</li>
+      <li><b>Export printed hubs</b>: one STL per hub type.</li>
+      <li><b>Check structure</b>: snow loads and Eurocode 5 on the struts.</li>
+      <li><b>Link domes</b>, <b>Join domes</b>, <b>Fit and join domes</b>.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap two">
+  <div>
+    <h2>Checked, not assumed</h2>
+    <ul>
+      <li>Chord factors equal the published 2V, 3V and 4V tables.</li>
+      <li>Every pair of parts on many domes is checked for overlap exactly, and again in FreeCAD with OCCT booleans.</li>
+      <li>Every board is rebuilt from its saw settings alone and compared.</li>
+      <li>151 pure tests, plus headless and GUI tests in FreeCAD.</li>
+    </ul>
+  </div>
+  <div>
+    <h2>Not done yet</h2>
+    <ul>
+      <li>No bending, connection or wind check in the structure check.</li>
+      <li>Membranes, interior walls, wiring and plumbing are not drawn.</li>
+      <li>The fixings of cut boards at a joined seam, and its flashing.</li>
+      <li>Saw settings have not been tried on a real saw.</li>
+    </ul>
+    <p class="note">For planning and drawing. A building needs an engineer and a permit.</p>
+  </div>
+</div></section>
+
+<footer class="band dark"><div class="wrap">
+  <div>
+    <h3>Dome for FreeCAD</h3>
+    <p class="mute">LGPL-2.1-or-later. Source, issues and documentation on <a href="https://github.com/sandbranch/FreeCAD-Dome">GitHub</a>.</p>
+  </div>
+  <div>
+    <h3>A sister workbench</h3>
+    <p class="mute"><a href="https://github.com/sandbranch/FreeCAD-Canopy">Canopy</a>: treehouse platforms and tree houses among one to four measured trees.</p>
+  </div>
+</div></footer>
+</body>
+</html>

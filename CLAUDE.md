@@ -564,7 +564,11 @@ windows all round. Not started.
 - Carport illustration (`tests/fc_carport_gui.py`): 6.5 m, open wing,
   glass on two sides, loft for storage.
 
-Queue (David, 2026-12-09): entrance between two vertical posts that bisect
+Queue (David, 2026-12-09), first: wings are placed by azimuth alone, not
+on the lattice, so their edges cut triangles anywhere and pieces under 25 %
+are dropped, leaving empty triangles (one above the hall on the 8.2 m
+house): snap each wing to the lattice (centred on a wall-row triangle, or
+between vertical posts), its edges along struts. Then: entrance between two vertical posts that bisect
 the triangles beside it (also for narrow doors); glazed fronts with a door
 and the six-triangle hexagon window; the veranda roof ring on sloping posts;
 floor details from the frame drawing (footings, sill, ring beam). The tiny
