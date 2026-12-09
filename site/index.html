@@ -77,7 +77,9 @@ pre{background:#1b1e22;color:#e9e6e1;padding:14px 16px;border-radius:6px;overflo
 .cols{columns:2 300px;column-gap:40px}
 .cols li{break-inside:avoid}
 .note{border-left:3px solid var(--wood);padding:4px 0 4px 14px;color:var(--mute);font-size:15px}
-footer .wrap{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:28px}
+footer .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:28px}
+.fam{list-style:none;padding:0;columns:2 260px;column-gap:28px;font-size:15px}
+.fam li{break-inside:avoid;margin-bottom:8px}
 @media(max-width:900px){.top,.two,footer .wrap{grid-template-columns:minmax(0,1fr)}.grid.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.plates,.grid,.grid.four{grid-template-columns:minmax(0,1fr)}nav .wrap{gap:0 14px}nav a{font-size:15px}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);text-align:left;color:var(--mute);flex:none;max-width:45%}}
 </style>
@@ -256,8 +258,8 @@ footer .wrap{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:
     <p class="mute">LGPL-2.1-or-later. Source, issues and documentation on <a href="https://github.com/sandbranch/FreeCAD-Dome">GitHub</a>.</p>
   </div>
   <div>
-    <h3>A sister workbench</h3>
-    <p class="mute"><a href="https://github.com/sandbranch/FreeCAD-Canopy">Canopy</a>: treehouse platforms and tree houses among one to four measured trees.</p>
+    <h3>The family of workbenches</h3>
+    <ul class="fam mute"><li><b>Dome</b>: this site, geodesic dome frameworks and timber dome houses.</li><li><a href="https://sandbranch.github.io/FreeCAD-Canopy/"><b>Canopy</b></a>: treehouse platforms and tree houses among measured trees.</li><li><a href="https://sandbranch.github.io/FreeCAD-Mortise/"><b>Mortise</b></a>: timber frames joined with mortise and tenon, joints that follow.</li><li><a href="https://sandbranch.github.io/FreeCAD-Knut/"><b>Knut</b></a>: stacked log walls with corner notches and grooves cut for you.</li><li><a href="https://sandbranch.github.io/FreeCAD-Freehand/"><b>Freehand</b></a>: shape a solid directly: Push/Pull on any face.</li><li><a href="https://sandbranch.github.io/FreeCAD-Formrelax/"><b>Formrelax</b></a>: form finding by dynamic relaxation: chains, cable nets, shells.</li><li><a href="https://sandbranch.github.io/FreeCAD-Paperfold/"><b>Paperfold</b></a>: FEFCO and ECMA packaging dielines, parametric.</li><li><a href="https://sandbranch.github.io/FreeCAD-Snapcheck/"><b>Snapcheck</b></a>: snap-fit joints checked against plastic strain limits.</li></ul>
   </div>
 </div></footer>
 </body>
