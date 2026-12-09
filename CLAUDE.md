@@ -503,3 +503,42 @@ The workbench has two parts, never to be mixed:
   forbids copying it, recorded in the extraction policy), catalogue docs.
   Sites that refuse plain fetches are read through David's own crawl
   service (details in the session memory, not here: this file is public).
+
+### Step 8 (2026-12-09): joined domes
+
+David (with a sketch: a big dome with a smaller one overlapping each side):
+a cluster should also be domes directly attached, "like adjoining rooms";
+keep the passages as the other way.
+
+- `join.py` (pure Python), command `Dome_Join`, `features.join_domes`,
+  `DomeSeam` object. The seam is the vertical plane through the two points
+  where the floor outlines cross (spheres meet in a planar circle, wall
+  cylinders in vertical lines, so one plane serves both; in plan the house
+  is the union of the outlines). Each dome keeps nx x + ny y <= d - half
+  (`Spec.seams`, `model.cut_by_seams`); slabs meet at d itself. Dome hulls
+  are convex (tested), so "inside" is half-spaces: the seam's arch is
+  slab and both inner hulls minus the opening (inner hulls moved in by
+  `ArchDepth`), in disjoint convex pieces; the wall is slab and either skin
+  minus the common inside. Exact, like everything else.
+- Rules learned from the first runs: hubs and bolts the seam would cut are
+  left out whole (`_seam_group`); glazed triangles near the seam are clad
+  instead (a dropped pane left a hole in the envelope, seen in a picture);
+  skins keep any piece however small (a dropped sheathing corner left a
+  hole: the test checks every framed triangle keeps sheathing or glass).
+- `addProperty`'s fifth argument is flags, not a default value: set the
+  value afterwards (ArchDepth was 0 and the arch came out empty).
+- Research: `docs/joined-domes.md` (Eden Project: lattice arches on the
+  intersection line; Natural Spaces: arches cut to the opening; no timber
+  maker found documenting intersecting shells; US12209402B2, docked domes,
+  in force per Google Patents, not this design).
+- Verified: pytest test_join 10 passed; FreeCAD `fc_join_test.py` (the
+  sketch: 8.2 m with two 6.5 m domes): every dome zero interference, seams
+  clear of every dome and each other, openings 2.24 m wide at 1 m and about
+  3 m high (3.04 m wide after moving a dome 400 mm closer), saved and
+  reopened.
+- Open: the fixings of cut board ends to the seam; flashing at the seam;
+  the seam in the structural check.
+
+Next asked (2026-12-09): a cupola that can be raised and lowered, the stair
+up the middle (round the loft column carried to the apex) to a lookout with
+windows all round. Not started.

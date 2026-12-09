@@ -232,6 +232,10 @@ Manager from this repository. Then switch to the **Dome** workbench:
 - **Cut list** prints the selected dome's cut list and saves it as CSV.
 - **Export printed hubs** writes one STL per hub type of a strut dome, named
   with the type and how many to print.
+- **Link domes** joins two dome houses standing apart by a passage (see
+  below).
+- **Join domes** joins two dome houses that overlap, so they open straight
+  into each other (see below).
 
 The tree shows a Dome holding every value, with fifteen parts under it
 (frame, sheathing, glazing, insulation, connectors, battens, roof boards,
@@ -240,6 +244,32 @@ part can be hidden, coloured and exported on its own. Edit any value in the
 Dome's properties and recompute.
 
 ![The entrance wing](docs/images/dome_entrance.png)
+
+### Several domes
+
+Dome houses of any size can share one document, each placed and turned
+where you want it (size one by its floor plan with `PlanDiameter`). Two
+ways to put them together:
+
+- **Joined** (Join domes): the domes overlap and open straight into each
+  other, like adjoining rooms. Two spheres meet in a circle that lies in one
+  plane, and two wall cylinders meet in vertical lines, so the seam is one
+  vertical plane through the two points where the floor outlines cross;
+  in plan the house is the union of the outlines. Each dome is cut back to
+  its side of the seam, and the seam holds a wall (closing the shell where
+  the two domes' sections differ) and an arch of straight segments round the
+  opening. Hubs and bolts the seam would cut are left out whole, glazed
+  triangles at the seam are clad instead, and the slabs meet under the
+  seam. The more the domes overlap, the wider the opening. The fixings of
+  the cut boards to the seam are not modelled yet. How builders join domes,
+  and what is and is not documented, is in `docs/joined-domes.md`.
+- **Linked** (Link domes): the domes stand apart and a passage joins them:
+  two half-wings, one from each dome, meeting flush halfway across the gap.
+
+Move a dome and run the command again with nothing selected to update
+every seam or passage.
+
+![A big dome house with a smaller one joined on each side](docs/images/join.png)
 
 ## Assumptions
 

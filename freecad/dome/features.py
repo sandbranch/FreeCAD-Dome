@@ -179,6 +179,9 @@ class Dome:
         add("App::PropertyFloatList", "PassageReaches", "Passages",
             "From this dome's axis to where each passage meets the other dome's half, mm")
         add("App::PropertyStringList", "PassageTo", "Passages", "The dome each passage leads to (its Name)")
+        add("App::PropertyFloatList", "SeamPlanes", "Joins",
+            "Per joined dome: nx, ny, d, half; this dome keeps nx x + ny y <= d - half (Join domes)")
+        add("App::PropertyStringList", "SeamTo", "Joins", "The dome each seam joins (its Name)")
 
         add("App::PropertyBool", "Cupola", "Cupola", "Lift the apex triangles on five vented walls", True)
         add("App::PropertyLength", "CupolaHeight", "Cupola", "How far the apex triangles are lifted", 600)
@@ -275,6 +278,13 @@ def sphere_for(dp, plan):
     return round(2 * r, 1)
 
 
+def seams_of(obj):
+    if "SeamPlanes" not in obj.PropertiesList:
+        return ()
+    v = [float(x) for x in obj.SeamPlanes]
+    return tuple(tuple(v[i:i + 4]) for i in range(0, len(v) - len(v) % 4, 4))
+
+
 def passages_of(obj):
     az, re = list(obj.PassageAzimuths), list(obj.PassageReaches)
     return [(float(a), float(r)) for a, r in zip(az, re)]
@@ -315,7 +325,7 @@ def spec_of(obj):
                            clearance=v(obj.PrintClearance)),
         construction=str(obj.Construction),
         glazed=glazed, insulation=bool(obj.Insulation), header=v(obj.HeaderThickness),
-        holes=bool(obj.BoltHoles))
+        holes=bool(obj.BoltHoles), seams=seams_of(obj))
 
 
 class DomePart:
@@ -403,3 +413,104 @@ def link_domes(a, b):
             setattr(b, prop, getattr(a, prop))
             warnings.append(f"{b.Label}: {prop} set to {a.Label}'s so the passage halves match")
     return warnings
+
+
+# ---- joined domes (join.py)
+
+class DomeSeam:
+    """The wall and arch in the seam plane between two joined domes."""
+
+    def __init__(self, obj, a, b):
+        obj.Proxy = self
+        obj.addProperty("App::PropertyLink", "DomeA", "Seam", "One dome")
+        obj.addProperty("App::PropertyLink", "DomeB", "Seam", "The other dome")
+        obj.addProperty("App::PropertyLength", "ArchDepth", "Seam",
+                        "The arch round the opening, inward from the frames' inside faces")
+        obj.ArchDepth = 240
+        obj.addProperty("App::PropertyLength", "OpeningWidth", "Report", "Clear width at 1 m")
+        obj.addProperty("App::PropertyLength", "OpeningHeight", "Report", "Clear height on the centre line")
+        obj.addProperty("App::PropertyInteger", "ArchPieces", "Report", "Straight arch segments")
+        obj.addProperty("App::PropertyStringList", "Warnings", "Report", "")
+        for n in ("OpeningWidth", "OpeningHeight", "ArchPieces", "Warnings"):
+            obj.setEditorMode(n, 1)
+        obj.DomeA, obj.DomeB = a, b
+
+    def execute(self, obj):
+        from . import join as J  # noqa: PLC0415
+        a, b = obj.DomeA, obj.DomeB
+        if a is None or b is None:
+            obj.Shape = Part.Shape()
+            return
+        _, ma = geometry.build_shapes(spec_of(a))
+        _, mb = geometry.build_shapes(spec_of(b))
+        pa, pb = _place(a), _place(b)
+        plane, _, warnings = J.seam_plane(ma.dome, pa, mb.dome, pb)
+        t = 2 * _seam_half(a, b.Name)
+        arch, wall = J.seam_parts(ma, pa, mb, pb, plane, t, float(obj.ArchDepth.Value))
+        w, h = J.opening_size(arch, plane, pa[2])
+        obj.OpeningWidth, obj.OpeningHeight, obj.ArchPieces = w, h, len(arch)
+        if w < 900:
+            warnings.append(f"the opening is {w:.0f} mm wide at 1 m: move the domes closer together")
+        obj.Warnings = warnings
+        from .geometry import poly_solid  # noqa: PLC0415
+        solids = [poly_solid(q) for q in arch]
+        if wall:
+            ws = [poly_solid(q) for q in wall]
+            fused = ws[0].fuse(ws[1:]).removeSplitter() if len(ws) > 1 else ws[0]
+            solids += fused.Solids
+        obj.Shape = Part.makeCompound(solids)
+
+
+def _seam_half(dome, other_name):
+    to = list(dome.SeamTo)
+    if other_name in to:
+        return seams_of(dome)[to.index(other_name)][3]
+    return float(dome.BoardDepth.Value) / 2
+
+
+def seams_between(a, b):
+    return [o for o in a.InList if is_type(o, DomeSeam) and {o.DomeA, o.DomeB} == {a, b}]
+
+
+def join_domes(a, b):
+    """Join two overlapping domes: write each one's seam plane into it (its
+    own frame) and make the seam object between them if there is none.
+    Returns the warnings."""
+    from . import join as J  # noqa: PLC0415
+    pa, pb = _place(a), _place(b)
+    da, db = build_dome(spec_of(a).dome), build_dome(spec_of(b).dome)
+    plane, _, warnings = J.seam_plane(da, pa, db, pb)
+    half = max(float(a.BoardDepth.Value), float(b.BoardDepth.Value)) / 2
+    for o, other, dome, place, pl in ((a, b, da, pa, plane), (b, a, db, pb, plane.flipped())):
+        m = J.plane_from_world(pl, place, dome.z_floor)
+        row = [m.n[0], m.n[1], m.d, half]
+        to, v = list(o.SeamTo), [float(x) for x in o.SeamPlanes]
+        if other.Name in to:
+            i = to.index(other.Name)
+            v[4 * i:4 * i + 4] = row
+        else:
+            to.append(other.Name)
+            v += row
+        o.SeamTo, o.SeamPlanes = to, v
+    if not seams_between(a, b):
+        doc = a.Document
+        obj = doc.addObject("Part::FeaturePython", "Seam")
+        DomeSeam(obj, a, b)
+        obj.Label = f"Seam {a.Label} / {b.Label}"
+        if App.GuiUp:
+            obj.ViewObject.Proxy = 0
+            obj.ViewObject.ShapeColor = (0.62, 0.45, 0.27)
+    return warnings
+
+
+def unjoin_domes(a, b):
+    """Take the seam out of both domes and delete the seam object."""
+    for o, other in ((a, b), (b, a)):
+        to, v = list(o.SeamTo), [float(x) for x in o.SeamPlanes]
+        if other.Name in to:
+            i = to.index(other.Name)
+            del to[i]
+            del v[4 * i:4 * i + 4]
+            o.SeamTo, o.SeamPlanes = to, v
+    for s in seams_between(a, b):
+        a.Document.removeObject(s.Name)

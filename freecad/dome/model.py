@@ -18,7 +18,7 @@ from . import vec as V
 from . import openings as O
 from . import roof as R
 from . import struts as S
-from .framing import FrameParams, Panels, Plane
+from .framing import FrameParams, Panels, Plane, convex
 from .geodesic import DomeParams, build_dome
 from .interior import (CupolaParams, FoundationParams, LoftParams, StairParams, WingParams,
                        apex_cap, cupola_walls, foundation_parts, lift, loft_parts, prism,
@@ -46,6 +46,9 @@ class Spec:
     insulation: bool = True
     header: float = 76.0         # opening members (headers, trimmers); 0 = boards just cut
     holes: bool = True           # drill bolt holes (FreeCAD layer)
+    # Joined domes (join.py): per seam (nx, ny, d, half): this dome keeps
+    # nx x + ny y <= d - half, its slab nx x + ny y <= d (model frame).
+    seams: tuple = ()
 
     def key(self):
         def flat(o):
@@ -54,7 +57,7 @@ class Spec:
                 flat(self.wings), flat(self.foundation), flat(self.roof), flat(self.stair),
                 flat(self.dormers), flat(self.struts), self.construction,
                 None if self.glazed is None else tuple(self.glazed), self.insulation, self.header,
-                self.holes)
+                self.holes, tuple(tuple(x) for x in self.seams))
 
 
 @dataclass
@@ -109,6 +112,14 @@ def build(spec=None):
     nf = len(dome.faces)
     glazed = default_glazing(dome, spec.wings) if spec.glazed is None else \
         sorted({int(f) for f in spec.glazed if 0 <= int(f) < nf})
+    if spec.seams:
+        # Glass is never cut: a glazed triangle the seam would cut is clad instead.
+        near = {f for f in glazed for nx, ny, d, half in spec.seams
+                if any(nx * dome.verts[i][0] + ny * dome.verts[i][1] > d - half - 200.0
+                       for i in dome.faces[f])}
+        if near:
+            warnings.append(f"{len(near)} glazed triangles at the seam are clad instead")
+            glazed = [f for f in glazed if f not in near]
     gl = set(glazed)
     parts = {k: [] for k in KINDS}
 
@@ -221,7 +232,71 @@ def build(spec=None):
             parts["Frame"] += O.opening_members(panels, dome, spec.wings, m.wings, spec.header)
     elif spec.wings.positions or spec.wings.passages:
         warnings.append("a whole sphere has no floor: extension wings left out")
+    if spec.seams:
+        cut_by_seams(m)
     return m
+
+
+def _seam_group(q):
+    """Hardware that is left out whole when the seam would cut it: a hub's
+    tube, arms or plate (by hub), a bolt's shank, nut, head and washers."""
+    tag = getattr(q, "tag", None) or ()
+    if tag and tag[0] in ("tube", "arm", "hub"):
+        return ("hub", tag[1])
+    if tag and str(tag[0]).startswith("bolt"):
+        return ("bolt",) + tuple(tag[1:])
+    return ("one", id(q))
+
+
+def cut_by_seams(m, keep=0.05):
+    """Cut every part back to this dome's side of each seam (join.py).
+    Parts cut to under ``keep`` of their volume are dropped; hardware that
+    would be cut is left out whole; glass is never cut."""
+    dome = m.dome
+    for nx, ny, d, half in m.spec.seams:
+        n = (nx, ny, 0.0)
+        pl, at = Plane(n, d - half), Plane(n, d)
+
+        def out_of(q, p):
+            return any(V.dot(p.n, x) > p.d + 1e-6 for x in q.verts)
+        gone = {_seam_group(q) for q in m.parts.get("Connectors", []) if out_of(q, pl)}
+        m.parts["Connectors"] = [q for q in m.parts.get("Connectors", []) if _seam_group(q) not in gone]
+        n_hubs = sum(1 for g in gone if g[0] == "hub")
+        if n_hubs:
+            m.warnings.append(f"{n_hubs} hubs at the seam are left out: the boards there bear on the "
+                              "seam's arch and wall (their fixings are not modelled)")
+        n_glass = 0
+        for kind in list(m.parts):
+            if kind == "Connectors":
+                continue
+            p = at if kind == "Foundation" else pl
+            kept = []
+            for q in m.parts[kind]:
+                if not out_of(q, p):
+                    kept.append(q)
+                    continue
+                if kind == "Glazing":
+                    n_glass += 1
+                    continue
+                r = convex(list(q.planes) + [p], tag=getattr(q, "tag", None))
+                # A skin keeps any piece: a dropped corner would leave a hole.
+                small = 0.0 if kind in ("Sheathing", "Insulation", "RoofBoards", "Roofing") else keep
+                if r is not None and r.volume > small * q.volume:
+                    kept.append(r)
+                    if kind == "Loft" and getattr(q, "tag", None) and q.tag[0] == "column":
+                        m.warnings.append("the seam cuts the loft column: move the domes apart "
+                                          "or the loft")
+                elif kind == "Cupola":
+                    m.warnings.append("the seam reaches the cupola")
+            m.parts[kind] = kept
+        if n_glass:
+            m.warnings.append(f"{n_glass} glazed panels cross the seam and are left out: "
+                              "glaze other triangles")
+        for a, r0, r1, k in m.wings:
+            tip = (r1 * math.cos(a), r1 * math.sin(a), dome.z_floor)
+            if V.dot(n, tip) > d - half:
+                m.warnings.append(f"the wing at {math.degrees(a) % 360:.0f} degrees runs into the seam: "
+                                  "turn it away from the joined dome")
 
 
 def _build_struts(spec, dome):

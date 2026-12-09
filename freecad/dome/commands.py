@@ -230,7 +230,48 @@ class LinkDomesCommand:
         doc.recompute()
 
 
+class JoinDomesCommand:
+    def GetResources(self):
+        return {"Pixmap": ICON, "MenuText": "Join domes",
+                "ToolTip": "Two overlapping dome houses selected: join them so they open straight into "
+                "each other, cut back to one seam plane with a wall and an arch in it. Nothing selected: "
+                "update every seam after domes were moved."}
+
+    def IsActive(self):
+        return App.ActiveDocument is not None
+
+    def Activated(self):
+        sel = [o for o in Gui.Selection.getSelection() if features.is_type(o, features.Dome)]
+        doc = App.ActiveDocument
+        pairs = []
+        if len(sel) == 2:
+            pairs = [(sel[0], sel[1])]
+        elif not sel:
+            seen = set()
+            for o in doc.Objects:
+                if features.is_type(o, features.Dome) and "SeamTo" in o.PropertiesList:
+                    for n in o.SeamTo:
+                        other = doc.getObject(n)
+                        key = tuple(sorted((o.Name, n)))
+                        if other is not None and key not in seen:
+                            seen.add(key)
+                            pairs.append((o, other))
+        else:
+            App.Console.PrintWarning("Join domes: select two dome houses, or nothing to update all seams\n")
+            return
+        doc.openTransaction("Join domes")
+        try:
+            for a, b in pairs:
+                for w in features.join_domes(a, b):
+                    App.Console.PrintWarning(f"Join domes ({a.Label}, {b.Label}): {w}\n")
+        except ValueError as e:
+            App.Console.PrintError(f"Join domes: {e}\n")
+        doc.commitTransaction()
+        doc.recompute()
+
+
 Gui.addCommand("Dome_House", DomeHouseCommand())
+Gui.addCommand("Dome_Join", JoinDomesCommand())
 Gui.addCommand("Dome_Link", LinkDomesCommand())
 Gui.addCommand("Dome_CheckStructure", CheckStructureCommand())
 Gui.addCommand("Dome_New", NewDomeCommand())
