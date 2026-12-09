@@ -15,7 +15,7 @@ class DomeWorkbench(Gui.Workbench):
     def Initialize(self):
         from . import commands  # noqa: F401  registers the commands
 
-        cmds = ["Dome_Frame", "Dome_House", "Dome_New", "Dome_Link", "Dome_Join", "Dome_CutList", "Dome_CheckStructure", "Dome_ExportHubs"]
+        cmds = ["Dome_Frame", "Dome_House", "Dome_New", "Dome_Link", "Dome_Join", "Dome_FitJoin", "Dome_CutList", "Dome_CheckStructure", "Dome_ExportHubs"]
         self.appendToolbar("Dome", cmds)
         self.appendMenu("Dome", cmds)
 

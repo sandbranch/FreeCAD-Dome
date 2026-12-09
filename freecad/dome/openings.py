@@ -46,12 +46,13 @@ def void_planes(dome, wp, frame, grow=0.0):
         ny, nz = ny / ln, nz / ln
         nrm = (w[0] * ny, w[1] * ny, nz)
         p = (w[0] * py, w[1] * py, dome.z_floor + pz)
-        name = "floor" if abs(nz + 1) < 1e-9 else ("wall" if abs(nz) < 1e-9 else "roof")
+        name = "floor" if abs(nz + 1) < 1e-9 else ("wall" if abs(nz) < 0.5 else "roof")
         out.append((Plane(nrm, V.dot(nrm, p) + grow), name))
     from .interior import is_passage
     out.append((Plane(V.mul(u, -1), grow), "end"))
     # A wing's end wall closes it; a passage is open to its other half.
-    out.append((Plane(u, (r1 + 10.0 if is_passage(k) else r1 - wp.wall) + grow), "end"))
+    out.append((Plane(u, (r1 + 10.0 if is_passage(k) or wp.open_end else r1 - wp.inset - wp.wall) + grow),
+                "end"))
     return out
 
 

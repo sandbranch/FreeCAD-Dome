@@ -77,27 +77,40 @@ def wing_shapes(model, outer_layers):
         w = App.Vector(-math.sin(a), math.cos(a), 0)
         passage = is_passage(k)
         outer = _prism_along(wing_profile(wp), u, w, r0, r1, d.z_floor)
-        inner = _prism_along(wing_profile(wp, inner=True), u, w, r0 - 10,
-                             r1 + 10 if passage else r1 - wp.wall, d.z_floor)
+        prof_in = wing_profile(wp, inner=True)
+        re = r1 - wp.inset                   # the end wall's outer face
+        open_end = passage or wp.inset > 0 or wp.open_end
+        passage = passage or wp.open_end         # no end wall, no door
+        inner = _prism_along(prof_in, u, w, r0 - 10, r1 + 10 if open_end else r1 - wp.wall, d.z_floor)
         shell = outer.cut(inner)
-        mid = r1 - wp.wall / 2
+        if wp.inset > 0 and not passage:
+            # The end wall stands back under the roof: a porch.
+            shell = shell.fuse(_prism_along(prof_in, u, w, re - wp.wall, re, d.z_floor)).removeSplitter()
+        mid = re - wp.wall / 2
         if wp.door and not passage:
             dw = wp.door_width / 2
-            shell = shell.cut(_box(u, w, (r1 - wp.wall - 5, r1 + 5), (-dw, dw), (0.0, wp.door_height),
+            shell = shell.cut(_box(u, w, (re - wp.wall - 5, re + 5), (-dw, dw), (0.0, wp.door_height),
                                    d.z_floor))
             doors.append(_box(u, w, (mid - wp.door_leaf / 2, mid + wp.door_leaf / 2), (-dw, dw),
                               (0.0, wp.door_height), d.z_floor))
-        if wp.windows:
+        if wp.windows and wp.wall_height > 0:
             r_edge = floor_edge(d, a)
-            rm = (r_edge + r1 - wp.wall) / 2
+            rm = (r_edge + re - wp.wall) / 2
             ur = (rm - wp.window_width / 2, rm + wp.window_width / 2)
             zr = (wp.sill, wp.sill + wp.window_height)
-            if ur[0] > r_edge + 50 and ur[1] < r1 - wp.wall - 50 and zr[1] < wp.wall_height - 100:
+            if ur[0] > r_edge + 50 and ur[1] < re - wp.wall - 50 and zr[1] < wp.wall_height - 100:
+                tl = math.tan(math.radians(wp.lean))
+                cl = math.cos(math.radians(wp.lean))
+                # The wall's mid line, leaning in: across = xm(z).
+                xm = lambda z: hw - (wp.wall / 2) / cl - z * tl  # noqa: E731
+                g = wp.glass / 2 / cl
                 for sgn in (-1, 1):
-                    wr = sorted((sgn * (hw + 5), sgn * (hw - wp.wall - 5)))
+                    wr = sorted((sgn * (hw + 5), sgn * (xm(zr[1]) - wp.wall / cl - 5)))
                     shell = shell.cut(_box(u, w, ur, wr, zr, d.z_floor))
-                    c = sgn * (hw - wp.wall / 2)
-                    glass.append(_box(u, w, ur, (c - wp.glass / 2, c + wp.glass / 2), zr, d.z_floor))
+                    pane = [(sgn * (xm(z) + o), z) for z, o in ((zr[0], -g), (zr[0], g), (zr[1], g), (zr[1], -g))]
+                    if sgn < 0:
+                        pane.reverse()
+                    glass.append(_prism_along(pane, u, w, ur[0], ur[1], d.z_floor))
         shell = shell.cut(hull)
         near = [s for s in outer_layers if s.BoundBox.intersect(shell.BoundBox)]
         if near:

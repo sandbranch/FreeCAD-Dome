@@ -74,8 +74,9 @@ class Model:
 
 
 def default_glazing(dome, wings):
-    """One tall window in the wall band and one in the band above, centred in
-    each fifth between the wing positions: ten triangles in all."""
+    """One tall window in the wall band, centred in each fifth between the
+    wing positions, and above it the triangle pointing down onto its apex,
+    so the two read as one window (David, 2026-12-09): ten triangles in all."""
     out = []
     if dome.closed:
         return out
@@ -83,20 +84,28 @@ def default_glazing(dome, wings):
     base = dome.params.base_ring
     for k in range(5):
         target = math.radians(wings.azimuth + 72.0 * k + 36.0)
-        for band in (base, base - 1):
-            best, bd = None, math.inf
-            for f, t in enumerate(dome.faces):
-                if max(rings[i] for i in t) != band:
-                    continue
-                # Prefer triangles standing on their base (two hubs in the lower ring).
-                if sum(1 for i in t if rings[i] == band) != 2:
-                    continue
-                a = V.azimuth(dome.face_centroid(f))
-                dd = abs((a - target + math.pi) % (2 * math.pi) - math.pi)
-                if dd < bd:
-                    best, bd = f, dd
-            if best is not None:
-                out.append(best)
+        best, bd = None, math.inf
+        for f, t in enumerate(dome.faces):
+            # Standing on its base: two hubs in the lowest ring.
+            if max(rings[i] for i in t) != base or sum(1 for i in t if rings[i] == base) != 2:
+                continue
+            a = V.azimuth(dome.face_centroid(f))
+            dd = abs((a - target + math.pi) % (2 * math.pi) - math.pi)
+            if dd < bd:
+                best, bd = f, dd
+        if best is None:
+            continue
+        out.append(best)
+        apex = [i for i in dome.faces[best] if rings[i] == base - 1]
+        if len(apex) != 1:
+            continue
+        # Pointing down onto that apex: its lowest hub is the apex, two above.
+        up = [f for f, t in enumerate(dome.faces)
+              if apex[0] in t and sum(1 for i in t if rings[i] == base - 2) == 2]
+        if up:
+            ab = V.azimuth(dome.face_centroid(best))
+            out.append(min(up, key=lambda f: abs((V.azimuth(dome.face_centroid(f)) - ab + math.pi)
+                                                 % (2 * math.pi) - math.pi)))
     return sorted(set(out))
 
 

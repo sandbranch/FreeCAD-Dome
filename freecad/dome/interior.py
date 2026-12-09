@@ -70,8 +70,11 @@ class WingParams:
     azimuth: float = 0.0          # direction of position 0, degrees
     width: float = 2700.0
     projection: float = 1800.0    # beyond the dome floor outline
-    wall_height: float = 2400.0
+    wall_height: float = 2400.0   # to the knee where wall meets roof; 0 = an A-frame
     pitch: float = 30.0
+    lean: float = 0.0             # side walls lean in this far from vertical, degrees
+    inset: float = 0.0            # the end wall stands this far back: a porch under the roof
+    open_end: bool = False        # no end wall: a drive-in (a carport) or a covered way
     wall: float = 140.0
     roof: float = 150.0
     door: bool = True
@@ -470,15 +473,49 @@ def passage_problems(dome, wp):
     return [w for w in _passage_kept(dome, wp) if w]
 
 
+WING_STYLES = {
+    # Read off photographs of built dome houses (David's pictures, 2026-12-09):
+    # the porch and side house with walls leaning in about 14 degrees to a
+    # knee at about 2.7 m and a low gable, measured on a front-on photo
+    # (door about 0.9 m wide for scale); the tall A-frame entrance of the
+    # alpine type, about 70 degrees; the plain gable of step 1.
+    "leaning": dict(width=3300.0, wall_height=2600.0, lean=14.0, pitch=20.0),
+    "A-frame": dict(width=4200.0, wall_height=0.0, lean=0.0, pitch=70.0),
+    "gable": dict(width=2700.0, wall_height=2400.0, lean=0.0, pitch=30.0),
+}
+
+
+def _offset(poly, t):
+    """A counter-clockwise convex polygon with edge i moved in by t[i]."""
+    n = len(poly)
+    lines = []
+    for i in range(n):
+        (x1, y1), (x2, y2) = poly[i], poly[(i + 1) % n]
+        ln = math.hypot(x2 - x1, y2 - y1)
+        nx, ny = (y2 - y1) / ln, -(x2 - x1) / ln          # outward
+        lines.append((nx, ny, nx * x1 + ny * y1 - t[i]))
+    out = []
+    for i in range(n):
+        a1, b1, c1 = lines[i - 1]
+        a2, b2, c2 = lines[i]
+        det = a1 * b2 - a2 * b1
+        out.append(((c1 * b2 - c2 * b1) / det, (a1 * c2 - a2 * c1) / det))
+    return out
+
+
 def wing_profile(wp, inner=False):
-    """Gable profile in the wing's (across, up) plane, floor at 0. The inner
-    profile is the clear space: walls ``wall`` thick, roof ``roof`` thick."""
+    """The wing's section in its (across, up) plane, floor at 0: walls
+    leaning in by ``lean`` to the knee at ``wall_height``, then a gable at
+    ``pitch``; with no wall height an A-frame. The inner profile is the clear
+    space: walls ``wall`` thick, roof ``roof`` thick, square to their faces."""
     hw = wp.width / 2
     tp = math.tan(math.radians(wp.pitch))
-    ridge = wp.wall_height + hw * tp
-    if not inner:
-        return [(-hw, 0.0), (hw, 0.0), (hw, wp.wall_height), (0.0, ridge), (-hw, wp.wall_height)]
-    hi = hw - wp.wall
-    ri = ridge - wp.roof / math.cos(math.radians(wp.pitch))
-    eave = ri - hi * tp
-    return [(-hi, 0.0), (hi, 0.0), (hi, eave), (0.0, ri), (-hi, eave)]
+    if wp.wall_height > 0:
+        kx = hw - wp.wall_height * math.tan(math.radians(wp.lean))
+        ridge = wp.wall_height + kx * tp
+        poly = [(-hw, 0.0), (hw, 0.0), (kx, wp.wall_height), (0.0, ridge), (-kx, wp.wall_height)]
+        t = [0.0, wp.wall, wp.roof, wp.roof, wp.wall]
+    else:
+        poly = [(-hw, 0.0), (hw, 0.0), (0.0, hw * tp)]
+        t = [0.0, wp.roof, wp.roof]
+    return _offset(poly, t) if inner else poly

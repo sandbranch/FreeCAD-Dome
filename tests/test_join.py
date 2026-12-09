@@ -121,15 +121,23 @@ def test_each_cut_dome_has_no_overlap(two):
 
 def test_seam_closes_and_opens(two):
     ma, mb, pb, pl = two
-    arch, wall = J.seam_parts(ma, PA, mb, pb, pl, 140.0)
-    assert arch and wall
-    assert overlaps(arch + wall) == []
-    for q in arch + wall:
+    casing, wall, sm = J.seam_parts(ma, PA, mb, pb, pl, 140.0)
+    assert casing and wall and sm.warnings == []
+    assert len(casing) == sm.segments + 2           # two posts and the arch segments
+    assert overlaps(casing + wall) == []
+    for q in casing + wall:
         for x in q.verts:
             assert abs(V.dot(pl.n, x) - pl.d) <= 70.0 + 1e-6
             assert x[2] >= -1e-6
-    w, h = J.opening_size(arch, pl, 0.0)
-    assert w > 1500 and h > 2400, (w, h)
+    assert sm.width >= 2000 and sm.clear_height >= 2300, (sm.width, sm.clear_height)
+    # The casing stands inside both domes' frames.
+    for q in casing:
+        for x in q.verts:
+            assert all(V.dot(h.n, x) <= h.d + 1e-6 for h in sm.k_in)
+    # The doorway is clear: points on its centre line are in no piece.
+    for z in (100.0, 1000.0, sm.clear_height - 50):
+        p = sm.point(0.0, z)
+        assert not any(all(V.dot(h.n, p) <= h.d + 1e-6 for h in q.planes) for q in casing + wall)
 
 
 def test_sketch_big_dome_with_two_small_ones():
@@ -141,10 +149,9 @@ def test_sketch_big_dome_with_two_small_ones():
     assert overlaps([q for v in big.parts.values() for q in v]) == []
     seams = []
     for m, place, pl in ((left, pl_, planes[0]), (right, pr_, planes[1])):
-        arch, wall = J.seam_parts(big, PA, m, place, pl, 140.0)
-        w, h = J.opening_size(arch, pl, 0.0)
-        assert w > 1500 and h > 2400, (w, h)
-        seams.append(arch + wall)
+        casing, wall, sm = J.seam_parts(big, PA, m, place, pl, 140.0)
+        assert sm.width >= 1500 and sm.clear_height >= 2300, (sm.width, sm.clear_height)
+        seams.append(casing + wall)
     assert overlaps(seams[0] + seams[1]) == []
     # The small domes do not reach each other: their plans are apart.
     r = max(math.hypot(x, y) for x, y in left.dome.floor_polygon) + 100
@@ -154,3 +161,32 @@ def test_sketch_big_dome_with_two_small_ones():
 def test_no_seam_no_change():
     s = M.Spec(dome=SMALL)
     assert s.key() != M.Spec(dome=SMALL, seams=((1.0, 0.0, 0.0, 70.0),)).key()
+
+
+def test_fit_puts_both_seam_ends_on_hubs():
+    import dataclasses
+    db = g.build_dome(SMALL)
+    sc, place, info = J.fit(g.build_dome(BIG), PA, db, at(6200, 200))
+    small = dataclasses.replace(SMALL, radius=SMALL.radius * sc)
+    ds = g.build_dome(small)
+    pl, (c1, c2), warn = J.seam_plane(g.build_dome(BIG), PA, ds, place)
+    hubs_a = J.plan_outline(g.build_dome(BIG), PA)
+    hubs_b = J.plan_outline(ds, place)
+    for c in (c1, c2):
+        assert min(math.dist(c, h) for h in hubs_a) < 1.0
+        assert min(math.dist(c, h) for h in hubs_b) < 1.0
+    assert 0.8 < sc < 1.25 and info["span_a"] >= 1
+
+
+def test_windows_pair_up():
+    """The default glazing: each triangle on the floor ring has the triangle
+    pointing down onto its apex above it (David, 2026-12-09)."""
+    m = M.build(M.Spec(dome=BIG))
+    d, base = m.dome, BIG.base_ring
+    low = [f for f in m.glazed if max(d.ring[i] for i in d.faces[f]) == base]
+    high = [f for f in m.glazed if f not in low]
+    assert len(low) == len(high) == 5
+    for f in low:
+        apex = [i for i in d.faces[f] if d.ring[i] == base - 1][0]
+        assert any(apex in d.faces[h] and sum(1 for i in d.faces[h] if d.ring[i] == base - 2) == 2
+                   for h in high)

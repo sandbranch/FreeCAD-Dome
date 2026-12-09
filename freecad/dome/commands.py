@@ -270,7 +270,33 @@ class JoinDomesCommand:
         doc.recompute()
 
 
+class FitDomesCommand:
+    def GetResources(self):
+        return {"Pixmap": ICON, "MenuText": "Fit and join domes",
+                "ToolTip": "Two overlapping dome houses selected: resize and move the second (as little as "
+                "possible) so the seam ends on a floor hub of each dome at both ends, then join them."}
+
+    def IsActive(self):
+        return App.ActiveDocument is not None
+
+    def Activated(self):
+        sel = [o for o in Gui.Selection.getSelection() if features.is_type(o, features.Dome)]
+        if len(sel) != 2:
+            App.Console.PrintWarning("Fit and join domes: select two dome houses, the one to keep first\n")
+            return
+        doc = App.ActiveDocument
+        doc.openTransaction("Fit and join domes")
+        try:
+            for w in features.fit_domes(sel[0], sel[1]):
+                App.Console.PrintWarning(f"Fit and join domes: {w}\n")
+        except ValueError as e:
+            App.Console.PrintError(f"Fit and join domes: {e}\n")
+        doc.commitTransaction()
+        doc.recompute()
+
+
 Gui.addCommand("Dome_House", DomeHouseCommand())
+Gui.addCommand("Dome_FitJoin", FitDomesCommand())
 Gui.addCommand("Dome_Join", JoinDomesCommand())
 Gui.addCommand("Dome_Link", LinkDomesCommand())
 Gui.addCommand("Dome_CheckStructure", CheckStructureCommand())

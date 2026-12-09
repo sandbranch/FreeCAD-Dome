@@ -1,5 +1,5 @@
 """Headless FreeCAD test of joined domes (Join domes): David's sketch, a big
-dome house with a smaller one joined on each side, opening straight into it.
+dome house with a smaller one joined on each side (join_layout.py), opening straight into it.
 
 Run: flatpak run --command=FreeCADCmd org.freecad.FreeCAD tests/fc_join_test.py
 Log: tests/out/fc_join_test.txt (success marker DOME_JOIN_OK).
@@ -42,16 +42,17 @@ try:
     from freecad.dome import features
 
     doc = App.newDocument("DomeJoin")
-    big, left, right = build(App, features, doc)
+    big, left, right = build(App, features, doc, log)
     bad = [(o.Label, o.State) for o in doc.Objects if o.State and "Invalid" in o.State]
     log.check(not bad, f"no object in error {bad}")
     seams = [o for o in doc.Objects if features.is_type(o, features.DomeSeam)]
     log.check(len(seams) == 2, f"two seam objects ({len(seams)})")
     for s in seams:
-        log(f"{s.Label}: opening {s.OpeningWidth.Value:.0f} wide at 1 m, {s.OpeningHeight.Value:.0f} high, "
-            f"{s.ArchPieces} arch segments, {len(s.Shape.Solids)} solids, warnings {list(s.Warnings)}")
+        log(f"{s.Label}: doorway {s.ClearWidth.Value:.0f} wide, {s.ClearHeight.Value:.0f} high, "
+            f"{len(s.Shape.Solids)} solids, warnings {list(s.Warnings)}")
         log.check(all(x.isValid() and x.Volume > 0 for x in s.Shape.Solids), f"{s.Label}: solids valid")
-        log.check(s.OpeningWidth.Value > 1500 and s.OpeningHeight.Value > 2400, f"{s.Label}: a room-size opening")
+        log.check(s.ClearWidth.Value >= 1500 and s.ClearHeight.Value >= 2300, f"{s.Label}: a room-size doorway")
+        log.check(not s.Warnings, f"{s.Label}: no warnings")
     sols = {}
     for o in (big, left, right):
         log(f"{o.Label}: seams to {list(o.SeamTo)}; warnings {list(o.Warnings)}")
@@ -74,11 +75,12 @@ try:
         log.check(total < U.TOL_VOLUME, f"{x.Label} and {y.Label} do not interfere")
 
     # Move a small dome closer and update.
-    left.Placement.Base = App.Vector(5600 * math.cos(math.radians(200)), 5600 * math.sin(math.radians(200)), 0)
+    b0 = left.Placement.Base
+    left.Placement.Base = b0 * ((b0.Length - 300) / b0.Length)      # 300 mm towards the big dome
     features.join_domes(big, left)
     doc.recompute()
     s = [x for x in seams if left in (x.DomeA, x.DomeB)][0]
-    log.check(s.OpeningWidth.Value > 1500, f"after moving: opening {s.OpeningWidth.Value:.0f} mm")
+    log.check(s.ClearWidth.Value > 1500, f"after moving: doorway {s.ClearWidth.Value:.0f} mm wide")
     total, _ = cross([(None, x) for x in s.Shape.Solids], U.labelled_solids(left))
     log.check(total < U.TOL_VOLUME, "after moving: the seam and the moved dome do not interfere")
 

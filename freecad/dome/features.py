@@ -16,7 +16,7 @@ import Part
 from . import geometry, model as M
 from .framing import CONNECTIONS, LUMBER, RIPS, FrameParams
 from .geodesic import CLASSES, POLYHEDRA, DomeParams, build_dome, summary
-from .interior import CupolaParams, FoundationParams, LoftParams, StairParams, WingParams
+from .interior import WING_STYLES, CupolaParams, FoundationParams, LoftParams, StairParams, WingParams
 from .openings import DormerParams
 from .roof import RoofParams
 from .struts import StrutParams
@@ -38,7 +38,7 @@ _BASE = dict(Frequency=3, BaseRing=5, WallExtension=0, WallHeight=0, WallMode="t
              Cupola=False, Loft=False, Stair=False, Roof=False, Insulation=False, Foundation=True,
              DefaultGlazing=False)
 _HOUSE = dict(_BASE, WallMode="cylinder", WallHeight=2650, Extensions=[0], Cupola=True, Loft=True,
-              Stair=True, Roof=True, Insulation=True, DefaultGlazing=True)
+              Stair=True, Roof=True, Insulation=True, DefaultGlazing=True, ExtensionStyle="leaning")
 
 PRESETS = {
     # The 3V 5/8 dome house on a 15-sided plan, after a modern example of the
@@ -172,6 +172,13 @@ class Dome:
         add("App::PropertyLength", "ExtensionProjection", "Openings", "Beyond the dome floor outline", 1800)
         add("App::PropertyLength", "ExtensionWallHeight", "Openings", "", 2400)
         add("App::PropertyAngle", "ExtensionPitch", "Openings", "Gable roof pitch", 30)
+        add("App::PropertyAngle", "ExtensionLean", "Openings", "Side walls lean in this far from vertical", 0)
+        add("App::PropertyLength", "ExtensionInset", "Openings",
+            "The end wall stands this far back under the roof: a porch", 0)
+        add("App::PropertyBool", "ExtensionOpenEnd", "Openings",
+            "No end wall: a drive-in (carport) or a covered way", False)
+        enum("ExtensionStyle", "Openings", "Set the wing's shape: walls leaning in (as built on dome "
+             "houses), a tall A-frame, or a plain gable", ["Custom"] + list(WING_STYLES), "Custom")
         add("App::PropertyBool", "ExtensionDoor", "Openings", "A door in the end of each wing", True)
         add("App::PropertyBool", "ExtensionWindows", "Openings", "A window in each side wall of each wing", True)
         add("App::PropertyFloatList", "PassageAzimuths", "Passages",
@@ -227,6 +234,10 @@ class Dome:
                 setattr(obj, k, v)
         elif prop == "PlanDiameter" and float(obj.PlanDiameter.Value) > 0:
             obj.Diameter = sphere_for(spec_of(obj).dome, float(obj.PlanDiameter.Value))
+        elif prop == "ExtensionStyle" and obj.ExtensionStyle in WING_STYLES:
+            st = WING_STYLES[obj.ExtensionStyle]
+            obj.ExtensionWidth, obj.ExtensionWallHeight = st["width"], st["wall_height"]
+            obj.ExtensionLean, obj.ExtensionPitch = st["lean"], st["pitch"]
         elif prop == "Lumber" and obj.Lumber in LUMBER:
             t, d = LUMBER[obj.Lumber]
             obj.BoardThickness, obj.BoardDepth = t, d
@@ -313,6 +324,8 @@ def spec_of(obj):
         wings=WingParams(positions=list(obj.Extensions), azimuth=v(obj.ExtensionAzimuth),
                          width=v(obj.ExtensionWidth), projection=v(obj.ExtensionProjection),
                          wall_height=v(obj.ExtensionWallHeight), pitch=v(obj.ExtensionPitch),
+                         lean=v(obj.ExtensionLean), inset=v(obj.ExtensionInset),
+                         open_end=bool(obj.ExtensionOpenEnd),
                          door=bool(obj.ExtensionDoor), windows=bool(obj.ExtensionWindows),
                          passages=passages_of(obj) if "PassageAzimuths" in obj.PropertiesList else []),
         foundation=FoundationParams(enabled=bool(obj.Foundation), thickness=v(obj.FoundationThickness)),
@@ -408,7 +421,7 @@ def link_domes(a, b):
             res.append(reach)
         o.PassageTo, o.PassageAzimuths, o.PassageReaches = to, azs, res
     # One profile, so the halves meet flush.
-    for prop in ("ExtensionWidth", "ExtensionWallHeight", "ExtensionPitch"):
+    for prop in ("ExtensionWidth", "ExtensionWallHeight", "ExtensionPitch", "ExtensionLean"):
         if getattr(b, prop) != getattr(a, prop):
             setattr(b, prop, getattr(a, prop))
             warnings.append(f"{b.Label}: {prop} set to {a.Label}'s so the passage halves match")
@@ -418,22 +431,35 @@ def link_domes(a, b):
 # ---- joined domes (join.py)
 
 class DomeSeam:
-    """The wall and arch in the seam plane between two joined domes."""
+    """The flat wall in the seam plane between two joined domes, with a
+    round-arched doorway in it framed by a casing (join.Seam)."""
 
     def __init__(self, obj, a, b):
         obj.Proxy = self
-        obj.addProperty("App::PropertyLink", "DomeA", "Seam", "One dome")
-        obj.addProperty("App::PropertyLink", "DomeB", "Seam", "The other dome")
-        obj.addProperty("App::PropertyLength", "ArchDepth", "Seam",
-                        "The arch round the opening, inward from the frames' inside faces")
-        obj.ArchDepth = 240
-        obj.addProperty("App::PropertyLength", "OpeningWidth", "Report", "Clear width at 1 m")
-        obj.addProperty("App::PropertyLength", "OpeningHeight", "Report", "Clear height on the centre line")
-        obj.addProperty("App::PropertyInteger", "ArchPieces", "Report", "Straight arch segments")
-        obj.addProperty("App::PropertyStringList", "Warnings", "Report", "")
-        for n in ("OpeningWidth", "OpeningHeight", "ArchPieces", "Warnings"):
-            obj.setEditorMode(n, 1)
+        self.setup(obj)
         obj.DomeA, obj.DomeB = a, b
+
+    def setup(self, obj):
+        def add(t, name, group, doc, value=None):
+            if name not in obj.PropertiesList:
+                obj.addProperty(t, name, group, doc)
+                if value is not None:
+                    setattr(obj, name, value)
+        add("App::PropertyLink", "DomeA", "Seam", "One dome")
+        add("App::PropertyLink", "DomeB", "Seam", "The other dome")
+        add("App::PropertyLength", "DoorWidth", "Doorway", "Clear width; 0 = the widest that fits", 0)
+        add("App::PropertyLength", "SpringHeight", "Doorway",
+            "Where the arch springs from the posts; 0 = as high as fits", 0)
+        add("App::PropertyInteger", "ArchSegments", "Doorway", "Straight segments in the round arch", 6)
+        add("App::PropertyLength", "Casing", "Doorway", "Width of the casing round the doorway", 140)
+        add("App::PropertyLength", "ClearWidth", "Report", "The doorway's width")
+        add("App::PropertyLength", "ClearHeight", "Report", "The doorway's height at its crown")
+        add("App::PropertyStringList", "Warnings", "Report", "")
+        for n in ("ClearWidth", "ClearHeight", "Warnings"):
+            obj.setEditorMode(n, 1)
+
+    def onDocumentRestored(self, obj):
+        self.setup(obj)
 
     def execute(self, obj):
         from . import join as J  # noqa: PLC0415
@@ -444,16 +470,15 @@ class DomeSeam:
         _, ma = geometry.build_shapes(spec_of(a))
         _, mb = geometry.build_shapes(spec_of(b))
         pa, pb = _place(a), _place(b)
-        plane, _, warnings = J.seam_plane(ma.dome, pa, mb.dome, pb)
+        plane, crossings, warnings = J.seam_plane(ma.dome, pa, mb.dome, pb)
         t = 2 * _seam_half(a, b.Name)
-        arch, wall = J.seam_parts(ma, pa, mb, pb, plane, t, float(obj.ArchDepth.Value))
-        w, h = J.opening_size(arch, plane, pa[2])
-        obj.OpeningWidth, obj.OpeningHeight, obj.ArchPieces = w, h, len(arch)
-        if w < 900:
-            warnings.append(f"the opening is {w:.0f} mm wide at 1 m: move the domes closer together")
-        obj.Warnings = warnings
+        casing, wall, sm = J.seam_parts(ma, pa, mb, pb, plane, t, crossings=crossings,
+                                        casing=float(obj.Casing.Value), width=float(obj.DoorWidth.Value),
+                                        spring=float(obj.SpringHeight.Value), segments=int(obj.ArchSegments))
+        obj.ClearWidth, obj.ClearHeight = sm.width, sm.clear_height if sm.width > 0 else 0.0
+        obj.Warnings = warnings + sm.warnings
         from .geometry import poly_solid  # noqa: PLC0415
-        solids = [poly_solid(q) for q in arch]
+        solids = [poly_solid(q) for q in casing]
         if wall:
             ws = [poly_solid(q) for q in wall]
             fused = ws[0].fuse(ws[1:]).removeSplitter() if len(ws) > 1 else ws[0]
@@ -514,3 +539,24 @@ def unjoin_domes(a, b):
             o.SeamTo, o.SeamPlanes = to, v
     for s in seams_between(a, b):
         a.Document.removeObject(s.Name)
+
+
+def fit_domes(a, b):
+    """Resize and move dome b (nearest to its own size and place) so the two
+    floor outlines cross exactly at a floor hub of each dome, then join them.
+    Returns the warnings, the first saying what changed."""
+    from . import join as J  # noqa: PLC0415
+    pa, pb = _place(a), _place(b)
+    da, db = build_dome(spec_of(a).dome), build_dome(spec_of(b).dome)
+    sc, place, info = J.fit(da, pa, db, pb)
+    plan0 = 2 * max(math.hypot(x, y) for x, y in db.floor_polygon)
+    d0 = float(b.Diameter.Value)
+    if float(b.PlanDiameter.Value) > 0:
+        b.PlanDiameter = plan0 * sc
+    b.Diameter = d0 * sc                 # exact: on a cylinder wall the plan scales with the sphere
+    b.Placement = App.Placement(App.Vector(place[0], place[1], place[2]),
+                                App.Rotation(App.Vector(0, 0, 1), place[3]))
+    note = (f"{b.Label}: plan {plan0:.0f} -> {plan0 * sc:.0f} mm, moved {info['moved']:.0f} mm, turned "
+            f"{info['turn']:.0f} degrees, so the seam ends on a floor hub of each dome ({info['span_a']} "
+            f"bays of {a.Label}, {info['span_b']} of {b.Label})")
+    return [note] + join_domes(a, b)

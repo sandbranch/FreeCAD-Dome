@@ -542,3 +542,30 @@ keep the passages as the other way.
 Next asked (2026-12-09): a cupola that can be raised and lowered, the stair
 up the middle (round the loft column carried to the apex) to a lookout with
 windows all round. Not started.
+
+### Step 9 (2026-12-09): fitted joined domes, wings after photos, carport
+
+- The seam (`join.Seam`) is one flat wall with one round-arched doorway in
+  a casing (David found the stacked arch "extremely busy"): widest that
+  fits inside both frames, at most 3 m, posts up to a 2.1 m head.
+- `join.fit`, command `Dome_FitJoin` (`features.fit_domes`): resizes and
+  moves the second dome least so the seam ends on a floor hub of both
+  domes. On the 11 m 2x10 dome a seam over two bays meets the walls at 24
+  degrees and leaves a 0.75 m doorway; three bays (7.5 m side domes) give
+  3.0 by 3.6 m. Layout: 11 m with A-frame entrance, two 7.5 m domes without
+  cupola; FreeCAD zero interference on all three, saved, reopened.
+- Default glazing: each wall-row window with the triangle pointing down
+  onto its tip above it (David).
+- Wings from David's photos of built dome houses: `WING_STYLES` leaning
+  (14 degrees to a 2.6 m knee, 20 degree gable, 3.3 m wide; measured on a
+  front-on photo, now the house default), A-frame (70 degrees), gable;
+  `ExtensionInset` (porch), `ExtensionOpenEnd` (drive-in). Tests in
+  `test_wings.py`; pytest 151 passed.
+- Carport illustration (`tests/fc_carport_gui.py`): 6.5 m, open wing,
+  glass on two sides, loft for storage.
+
+Queue (David, 2026-12-09): entrance between two vertical posts that bisect
+the triangles beside it (also for narrow doors); glazed fronts with a door
+and the six-triangle hexagon window; the veranda roof ring on sloping posts;
+floor details from the frame drawing (footings, sill, ring beam). The tiny
+house on wheels is dropped. Crucks belong to FreeCAD-Mortise (handed over).

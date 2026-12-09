@@ -51,23 +51,23 @@ def shoot():
         view = Gui.ActiveDocument.ActiveView
         view.setCameraType("Perspective")
         view.fitAll()
-        look(view, "join.png", (-1500, -1500, 2000), (9000, -16000, 11000))
-        look(view, "join_back.png", (-1500, -1500, 2000), (-16000, -12000, 8000))
-        look(view, "join_above.png", (-1500, -1500, 0), (-1500, -1400, 26000), (0, 1, 0))
+        look(view, "join.png", (-1500, -1500, 2000), (12000, -20000, 13000))
+        look(view, "join_back.png", (-1500, -1500, 2000), (-20000, -15000, 9000))
+        look(view, "join_above.png", (-1500, -1500, 0), (-1500, -1400, 32000), (0, 1, 0))
         # Inside the big dome, looking through the opening into the left one
         # (from beside the loft column, not behind it).
         p = left.Placement.Base
-        u = (p.x / 6000, p.y / 6000)
+        u = (p.x / p.Length, p.y / p.Length)
         side = (-u[1], u[0])
-        look(view, "join_opening.png", (p.x * 0.6, p.y * 0.6, 1500),
+        look(view, "join_opening.png", (p.x * 0.7, p.y * 0.7, 1500),
              (-u[0] * 1500 + side[0] * 1800, -u[1] * 1500 + side[1] * 1800, 1600))
         # The seam's frame: skins, glass, loft and stair hidden.
         for o in doc.Objects:
             if getattr(o, "Kind", None) in SKIN + ("Loft", "Stair"):
                 o.ViewObject.Visibility = False
-        look(view, "join_seam_frame.png", (p.x * 0.55, p.y * 0.55, 1800),
+        look(view, "join_seam_frame.png", (p.x * 0.7, p.y * 0.7, 1800),
              (-u[0] * 2500 + side[0] * 2500, -u[1] * 2500 + side[1] * 2500, 2200))
-        look(view, "join_seam_out.png", (p.x * 0.6, p.y * 0.6, 1800), (p.x * 1.1 + 2500, p.y * 1.0 - 6000, 4500))
+        look(view, "join_seam_out.png", (p.x * 0.7, p.y * 0.7, 1800), (p.x * 1.1 + 2500, p.y * 1.0 - 6000, 4500))
         log("DOME_JOIN_GUI_OK")
     except Exception:
         log(traceback.format_exc())

@@ -166,53 +166,192 @@ def _minus(base, cut_planes, tag, start=0):
     return out
 
 
-def seam_parts(model_a, place_a, model_b, place_b, plane, t=140.0, w=240.0):
-    """The seam's arch and wall pieces in world coordinates.
-
-    plane: the world seam plane (seam_plane). t: thickness across the plane.
-    w: the arch's depth in the plane, inward from both frames' inside faces.
-    Returns (arch, wall): lists of convex Polys tagged ("seam arch", i) and
-    ("seam wall", i)."""
-    def world(model, place, offset):
-        return [plane_to_world(h, place, model.dome.z_floor) for h in _hull_planes(model, offset)]
-
-    da, db = model_a.spec.frame.depth, model_b.spec.frame.depth
-    floor = world(model_a, place_a, 0.0)[-1]
-    slab = [Plane(plane.n, plane.d + t / 2), plane.flipped(t / 2)]
-    k_in = world(model_a, place_a, -da)[:-1] + world(model_b, place_b, -db)[:-1] + [floor]
-    opening = world(model_a, place_a, -da - w)[:-1] + world(model_b, place_b, -db - w)[:-1]
-    out_a = world(model_a, place_a, skin(model_a))[:-1] + [floor]
-    out_b = world(model_b, place_b, skin(model_b))[:-1] + [floor]
-
-    arch = _minus(slab + k_in, opening, "seam arch")
-    wall = _minus(slab + out_a, k_in, "seam wall")
-    # B's share: inside B's skin, outside A's skin and outside the common space.
-    rel_a = _relevant(out_a[:-1], convex(slab + out_b))
-    for i, h in enumerate(rel_a):
-        wall += _minus(slab + out_b + [h.flipped()] + rel_a[:i], k_in, "seam wall", len(wall))
-    return arch, wall
+def _outline(w, hs, n, grow=0.0):
+    """A round-arched doorway in the seam's (s, z) frame, z from the floor:
+    two posts w apart springing at hs, an arch of n straight segments,
+    grown outward by ``grow``. Counterclockwise, the floor edge last."""
+    r = w / 2 + grow
+    pts = [(r, 0.0), (r, hs)]
+    for k in range(1, n):
+        a = math.pi * k / n
+        pts.append((r * math.cos(a), hs + r * math.sin(a)))
+    pts += [(-r, hs), (-r, 0.0)]
+    return pts
 
 
-def opening_size(arch_parts, plane, floor_z):
-    """Width at 1 m and height on the centre line of the opening left by
-    the arch: probed along the seam plane's centre (for reports and tests)."""
-    t = (-plane.n[1], plane.n[0], 0.0)
-    c0 = V.mul(plane.n, plane.d)
+class Seam:
+    """The seam between two joined domes: one flat wall in the seam plane
+    with a round-arched doorway in it, framed by a casing.
 
-    def inside_any(p):
-        return any(all(V.dot(h.n, p) <= h.d + 1e-6 for h in q.planes) for q in arch_parts)
-    pts = [x for q in arch_parts for x in q.verts]
-    if not pts:
-        return 0.0, 0.0
-    mid = sum(V.dot(t, x) for x in pts) / len(pts)
-    base = V.add(c0, V.mul(t, mid))
+    The doorway is the widest (up to ``width``, if given) whose casing fits
+    inside both domes' frames with its top at least ``min_top`` above the
+    floor; it springs as high as fits up to a door head of 2.1 m (or at
+    ``spring``, if given), and is at most ``max_width`` wide."""
 
-    def run(direction, start):
-        s = 0.0
-        while s < 30000 and not inside_any(V.add(start, V.mul(direction, s))):
-            s += 10.0
-        return s
-    p1 = (base[0], base[1], floor_z + 1000.0)
-    width = run(t, p1) + run(V.mul(t, -1), p1)
-    height = run((0.0, 0.0, 1.0), (base[0], base[1], floor_z + 10.0)) + 10.0
-    return width, height
+    def __init__(self, model_a, place_a, model_b, place_b, plane, crossings, t=140.0, casing=140.0,
+                 width=0.0, spring=0.0, segments=6, min_top=2300.0, max_width=3000.0):
+        self.plane, self.t, self.casing, self.segments = plane, t, casing, max(2, int(segments))
+        self.warnings = []
+
+        def world(model, place, offset):
+            return [plane_to_world(h, place, model.dome.z_floor) for h in _hull_planes(model, offset)]
+        self.floor = world(model_a, place_a, 0.0)[-1]
+        self.z0 = -self.floor.d                     # the floor is z >= z0
+        self.slab = [Plane(plane.n, plane.d + t / 2), plane.flipped(t / 2)]
+        da, db = model_a.spec.frame.depth, model_b.spec.frame.depth
+        self.k_in = world(model_a, place_a, -da)[:-1] + world(model_b, place_b, -db)[:-1] + [self.floor]
+        self.out_a = world(model_a, place_a, skin(model_a))[:-1] + [self.floor]
+        self.out_b = world(model_b, place_b, skin(model_b))[:-1] + [self.floor]
+        self.tv = (-plane.n[1], plane.n[0], 0.0)
+        (x1, y1), (x2, y2) = crossings
+        self.base = ((x1 + x2) / 2, (y1 + y2) / 2, 0.0)
+        chord = math.dist(crossings[0], crossings[1])
+        self.max_width = max_width
+        self.head = 2100.0                  # the posts stop at a door head, at most
+        self.width, self.spring = self._fit(chord, width, spring, min_top)
+
+    def point(self, s, z, across=0.0):
+        return (self.base[0] + s * self.tv[0] + across * self.plane.n[0],
+                self.base[1] + s * self.tv[1] + across * self.plane.n[1], self.z0 + z)
+
+    def _fits(self, w, hs):
+        for s, z in _outline(w, hs, self.segments, self.casing):
+            for across in (-self.t / 2, self.t / 2):
+                p = self.point(s, z, across)
+                if not all(V.dot(h.n, p) <= h.d + 1e-6 for h in self.k_in):
+                    return False
+        return True
+
+    def _spring_max(self, w):
+        if not self._fits(w, 0.0):
+            return None
+        lo, hi = 0.0, 8000.0
+        for _ in range(40):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if self._fits(w, mid) else (lo, mid)
+        return lo
+
+    def _fit(self, chord, width, spring, min_top):
+        if width > 0:
+            hs = spring if spring > 0 else self._spring_max(width)
+            if hs is None or not self._fits(width, hs):
+                self.warnings.append(f"a doorway {width:.0f} mm wide does not fit between the domes")
+            return width, hs or 0.0
+        w = math.floor(min(chord - 2 * self.casing, self.max_width) / 50) * 50
+        best = None
+        while w >= 600:
+            hs = self._spring_max(w)
+            if hs is not None:
+                if spring > 0:
+                    if spring <= hs:
+                        return w, spring
+                elif hs + w / 2 >= min_top:
+                    return w, min(hs, self.head)
+                if best is None:
+                    best = (w, hs)
+            w -= 50
+        if best is None:
+            self.warnings.append("no doorway fits between the domes: move them closer together")
+            return 0.0, 0.0
+        self.warnings.append(f"the doorway is under {min_top:.0f} mm high: move the domes closer together")
+        return best
+
+    def _planes(self, grow):
+        """The doorway as half-spaces (inside), grown by ``grow``; the floor last."""
+        pts = _outline(self.width, self.spring, self.segments, grow)
+        out = []
+        for (s1, z1), (s2, z2) in zip(pts, pts[1:]):
+            ds, dz = s2 - s1, z2 - z1
+            ln = math.hypot(ds, dz)
+            ns, nz = dz / ln, -ds / ln
+            n = (ns * self.tv[0], ns * self.tv[1], nz)
+            out.append(Plane(n, V.dot(n, self.point(s1, z1))))
+        return out + [self.floor]
+
+    def parts(self):
+        """(casing, wall): the casing round the doorway (one piece per post and
+        arch segment) and the wall, as convex Polys in world coordinates."""
+        def less(base, cut, start=0):
+            if not cut:
+                q = convex(base, tag=("seam wall", start))
+                return [q] if q is not None else []
+            return _minus(base, cut, "seam wall", start)
+        door = self._planes(0.0) if self.width > 0 else []
+        frame = self._planes(self.casing) if self.width > 0 else []
+        casing = _minus(self.slab + frame, door[:-1], "seam casing") if door else []
+        wall = less(self.slab + self.out_a, frame)
+        rel_a = _relevant(self.out_a[:-1], convex(self.slab + self.out_b))
+        for i, h in enumerate(rel_a):
+            wall += less(self.slab + self.out_b + [h.flipped()] + rel_a[:i], frame, len(wall))
+        return casing, wall
+
+    @property
+    def clear_height(self):
+        return self.spring + self.width / 2
+
+
+def seam_parts(model_a, place_a, model_b, place_b, plane, t=140.0, crossings=None, **kw):
+    """(casing, wall, seam) between two joined domes (see Seam)."""
+    if crossings is None:
+        plane2, crossings, _ = seam_plane(model_a.dome, place_a, model_b.dome, place_b)
+    sm = Seam(model_a, place_a, model_b, place_b, plane, crossings, t, **kw)
+    casing, wall = sm.parts()
+    return casing, wall, sm
+
+
+# ---- sizes and places that fit: both ends of the seam on a floor hub of each dome
+
+def _hubs(dome):
+    return [(x, y) for x, y in dome.floor_polygon]
+
+
+def fit(dome_a, place_a, dome_b, place_b, min_chord=2600.0, spans=range(1, 7)):
+    """The size and place for dome B nearest to its own, at which the floor
+    outlines cross exactly at a floor hub of each dome at both ends of the
+    seam, so each shell's cut starts and ends at a hub.
+
+    Returns (scale, place_b, info): B's sphere radius (and plan) times
+    ``scale``; info has the hub spans and how far B moved and turned. The
+    plan of a dome on a cylinder wall scales with its radius."""
+    pa = [to_world((x, y, dome_a.z_floor), place_a, dome_a.z_floor)[:2] for x, y in _hubs(dome_a)]
+    pb = _hubs(dome_b)
+    na, nb = len(pa), len(pb)
+    ca = (place_a[0], place_a[1])
+    cb0 = (place_b[0], place_b[1])
+    rb = max(math.hypot(x, y) for x, y in pb)
+    want = math.atan2(cb0[1] - ca[1], cb0[0] - ca[0])
+    best = None
+    for i in range(na):
+        for k in spans:
+            p1, p2 = pa[i], pa[(i + k) % na]
+            chord = math.dist(p1, p2)
+            if chord < min_chord:
+                continue
+            mid = ((p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2)
+            ang = math.atan2(mid[1] - ca[1], mid[0] - ca[0])
+            if abs((ang - want + math.pi) % (2 * math.pi) - math.pi) > math.radians(40):
+                continue
+            for j in range(nb):
+                for m in spans:
+                    q1, q2 = pb[j], pb[(j + m) % nb]
+                    sc = chord / math.dist(q1, q2)
+                    for a1, a2 in ((p1, p2), (p2, p1)):
+                        # Turn and move B so q1 -> a1 and q2 -> a2.
+                        rot = math.atan2(a2[1] - a1[1], a2[0] - a1[0]) - math.atan2(q2[1] - q1[1], q2[0] - q1[0])
+                        c, s_ = math.cos(rot), math.sin(rot)
+                        cx = a1[0] - sc * (c * q1[0] - s_ * q1[1])
+                        cy = a1[1] - sc * (s_ * q1[0] + c * q1[1])
+                        # B's centre beyond the chord, A's before it.
+                        side = lambda p: (p2[0] - p1[0]) * (p[1] - p1[1]) - (p2[1] - p1[1]) * (p[0] - p1[0])  # noqa: E731
+                        if side((cx, cy)) * side(ca) >= 0:
+                            continue
+                        moved = math.dist((cx, cy), cb0)
+                        score = abs(sc - 1) + moved / (2 * rb)
+                        if best is None or score < best[0]:
+                            best = (score, sc, (cx, cy, place_a[2], math.degrees(rot) % 360.0),
+                                    dict(span_a=k, span_b=m, moved=moved))
+    if best is None:
+        raise ValueError("no fit found: put dome B overlapping dome A in the direction you want")
+    _, sc, place, info = best
+    info["turn"] = (place[3] - place_b[3] + 180.0) % 360.0 - 180.0
+    return sc, place, info
