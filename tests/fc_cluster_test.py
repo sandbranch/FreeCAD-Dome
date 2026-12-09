@@ -41,14 +41,24 @@ try:
         log(f"{o.Label}: passages {list(o.PassageTo)} azimuths "
             f"{[round(v, 1) for v in o.PassageAzimuths]} reaches {[round(v) for v in o.PassageReaches]}")
         log.check(not [w for w in o.Warnings if "passage" in w], f"{o.Label}: passages built")
-        U.full_check(log, o.Label, o)
+        if not os.environ.get("DOME_CLUSTER_QUICK"):
+            U.full_check(log, o.Label, o)
 
     # Across domes: the halves meet flush, nothing else touches.
     sols = {o.Name: U.labelled_solids(o) for o in (a, b, c)}
     for x, y in ((a, b), (a, c), (b, c)):
         total, tested = 0.0, 0
+        # Only solids inside the other dome's box can touch it.
+        bx = App.BoundBox()
         for _, s in sols[x.Name]:
-            for _, t in sols[y.Name]:
+            bx.add(s.BoundBox)
+        by = App.BoundBox()
+        for _, t in sols[y.Name]:
+            by.add(t.BoundBox)
+        near_x = [s for _, s in sols[x.Name] if s.BoundBox.intersect(by)]
+        near_y = [t for _, t in sols[y.Name] if t.BoundBox.intersect(bx)]
+        for s in near_x:
+            for t in near_y:
                 if s.BoundBox.intersect(t.BoundBox):
                     tested += 1
                     total += s.common(t).Volume
