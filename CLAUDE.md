@@ -408,3 +408,35 @@ The workbench has two parts, never to be mixed:
 - A treehouse workbench, FreeCAD-Canopy, was started next to this one
   (David's idea, 2026-12-08), with its facts in its own docs.
 
+
+### Step 6 (2026-12-09): hexagons, star plates, loads, Eurocode 5, materials
+
+- Dormer: a triangular pyramid (JP2009235837A's bay window): upright glass
+  on the base edge, its top level with the top hub; the cheeks run from
+  the sloping edges to it (was a sharp spike along the cone's planes;
+  David: "much too acute"). Window top angle about 63 to 65 degrees.
+- Hexagon pattern (`DomeParams.pattern = "hexagons"`, `geodesic.build_dual`):
+  the Goldberg dual, nodes where three tangent planes meet, so every
+  panel is exactly flat (measured 1e-11 mm); cut flat by the plane through
+  ring `base_ring`'s geodesic hubs, faces clipped (a clipped face stays
+  flat). 4V class II, R 11.6 m, ring 4: base 22.3 m, height 7.7 m, against
+  the Roskilde Dome 2012's 22.4 and 7.8 m (docs/loads-and-eurocode5.md).
+  Panels framing, `face_edges`, `_edges`, `_classify`, `face_normal`
+  (Newell) now take polygons. Struts alone on hexagons warn (a mechanism).
+- Short edges (the flat cut's sill): straps, star arms and panel arm bolts
+  fit each edge (one bolt where two do not fit).
+- Star plates (`StarPlate`, VikingDome STAR type): flat stars on the outer
+  (and inner) faces of square struts, per-strut wedges round the axis,
+  two screws per arm, inner screws staggered; zero overlap on triangles
+  and hexagons.
+- Structure (`analysis.py`, `structure.py`, `materials.py`): pin-jointed
+  truss (numpy), Swedish snow (BFS 2024:6) on faces by slope with the
+  cylindrical-roof drift and ISO 4355's dome taper, LK1/LK2 with gamma_d,
+  struts checked in compression (EC5 6.3.2) or tension; the material
+  database (EN 338, EN 14080 glulam, CLT per ETA, LVL, plywood, OSB, kmod,
+  kdef, gamma_M) with FreeCAD material cards. Hexagon panels stand in as
+  diagonals of assumed stiffness (said in the report). Command
+  `Dome_CheckStructure`. Not checked: bending, connections, wind.
+- Docs: loads-and-eurocode5.md, timber-materials.md, gridforge.md (how
+  GridForge complements this: joints, joint and panel stiffness back into
+  the frame, shell buckling; it needs orthotropic materials first).

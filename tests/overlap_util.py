@@ -23,6 +23,12 @@ def allowed(ta, tb):
             return True
         if a and b and a[0] in ("header", "trimmer"):
             return True      # checked in FreeCAD, after the opening is cut back
+        if a and b and a[0] == "star" and b[0] == "star" and a[1] == b[1] and a[3] == b[3]:
+            return True      # pieces of one star plate, fused in FreeCAD
+        if a and b and a[0] == "screw":
+            v, e = a[1]
+            if b == ("strut", e) or (b[0] == "star" and b[1:3] == (v, e) and b[3] == a[2]):
+                return True  # a screw through its arm into its strut (drilled in FreeCAD)
         if a and b and a[0] in ("sleeve", "core") and b[0] in ("sleeve", "core") and a[1] == b[1]:
             return True      # pieces of one printed hub, fused in FreeCAD
         if a and b and a[0] == "strut" and b[0] in ("sleeve", "core") and b[1] in a[1]:

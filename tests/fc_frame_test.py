@@ -58,8 +58,17 @@ try:
         bad = [o.Name for o in doc.Objects if "Invalid" in o.State]
         log.check(not bad, f"{preset}: recomputed ({bad})")
         log("counts", {p.Kind: p.Count for p in FF.parts_of(fr)}, "connector", fr.Connector)
-        if fr.Struts <= 120 or str(fr.BaseRow) != "none" or str(fr.Section) == "round":
-            check(preset, fr, fr.Connector in ("strap tube", "tube hubs"))
+        if fr.Struts <= 120 or str(fr.BaseRow) != "none" or str(fr.Section) == "round" \
+                or str(fr.Pattern) == "hexagons" or str(fr.Connector) == "star plates":
+            check(preset, fr, fr.Connector in ("strap tube", "tube hubs", "star plates"))
+
+    from freecad.dome import structure as S
+    fr.Preset = "Extended dome, 8.2 m plan: 2x6 panels on tube hubs"
+    doc.recompute()
+    _, fw = FF.build_cached(FF.spec_of(fr))
+    ck = S.check(fw, FF.load_spec(fr))
+    log(S.report(ck, FF.load_spec(fr)))
+    log.check(0 < ck.governing["utilisation"] < 1, "structure check runs on the extended dome")
 
     fr.Preset = "2V hemisphere, 3 m, 34 x 34 sticks on printed hubs"
     doc.recompute()

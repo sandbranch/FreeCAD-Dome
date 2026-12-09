@@ -39,6 +39,19 @@ PRESETS = {
                                                                Diameter=3000, Frequency=2, BaseRing=3,
                                                                Section="rect", MemberWidth=34,
                                                                MemberDepth=34, SocketDepth=45),
+    "3V 5/8, 5 m, 70 x 70 on star plates": dict(System="struts", Connector="star plates",
+                                                 Diameter=5000, Frequency=3, BaseRing=5,
+                                                 Section="rect", MemberWidth=70, MemberDepth=70),
+    # Hexagons: the Goldberg dual, flat panels, cut flat. Sized as the
+    # Roskilde Dome 2012 (4V class II, outer sphere 11.9 m, base 22.4 m,
+    # height 7.8 m; Almegaard, IASS 2013): framed hexagon panels here, where
+    # Roskilde used plywood box girders along the edges.
+    "Hexagon dome 4V, 22 m: framed panels on hub plates": dict(
+        System="panels", Connector="hub plates", Diameter=23200, Frequency=4, Subdivision="II",
+        Pattern="hexagons", BaseRing=4, MemberWidth=45, MemberDepth=220),
+    "Hexagon dome 4V, 8 m: framed panels on hub plates": dict(
+        System="panels", Connector="hub plates", Diameter=8000, Frequency=4, Subdivision="II",
+        Pattern="hexagons", BaseRing=4, Lumber="2x6 (38 x 140)"),
     "3V 5/8, 8 m, 2x6 panels on tube hubs": dict(System="panels", Connector="tube hubs",
                                                  Diameter=8000, Frequency=3, BaseRing=5,
                                                  Lumber="2x6 (38 x 140)"),
@@ -83,6 +96,9 @@ class DomeFrame:
         add("App::PropertyInteger", "Frequency", "Geometry", "Subdivision frequency (class II: even)", 3)
         enum("Polyhedron", "Geometry", "Base polyhedron", POLYHEDRA, "icosahedron")
         enum("Subdivision", "Geometry", "Class I (alternate) or class II (triacon)", CLASSES, "I")
+        enum("Pattern", "Geometry", "triangles: the geodesic dome; hexagons: its Goldberg dual, flat "
+             "hexagon and pentagon panels, three struts at every node (as the Roskilde Dome)",
+             ("triangles", "hexagons"), "triangles")
         add("App::PropertyInteger", "BaseRing", "Geometry",
             "Cut below this ring of hubs (0 = apex; the last ring = a whole sphere). "
             "The base hubs are levelled onto one plane", 5)
@@ -112,6 +128,13 @@ class DomeFrame:
         add("App::PropertyLength", "BoltFirst", "Strap tube", "Member end to the first bolt", 60)
         add("App::PropertyLength", "BoltSpacing", "Strap tube", "Between the two bolts", 120)
 
+        add("App::PropertyLength", "StarThickness", "Star plates", "Steel star thickness", 3)
+        add("App::PropertyLength", "StarArm", "Star plates", "Arm length past the strut end", 200)
+        add("App::PropertyLength", "StarGap", "Star plates", "Least gap between strut ends at a node", 10)
+        enum("StarLayers", "Star plates", "A star on the outer face only, or on both faces",
+             ("outer", "both"), "both")
+        add("App::PropertyLength", "StarScrew", "Star plates", "Screw diameter", 6)
+        add("App::PropertyLength", "StarScrewLength", "Star plates", "", 60)
         add("App::PropertyLength", "SocketDepth", "Printed", "Member length inside each socket", 50)
         add("App::PropertyLength", "PrintWall", "Printed", "Wall round each socket", 4)
         add("App::PropertyLength", "PrintClearance", "Printed", "Socket larger than the member, all round", 0.4)
@@ -119,6 +142,17 @@ class DomeFrame:
             "Hole through each sleeve for one wood screw into the stick (0 = none)", 4.5)
 
         enum("Rip", "Panels", "auto, bevel or square (see the dome house)", RIPS, "auto")
+
+        add("App::PropertyFloat", "GroundSnow", "Structure",
+            "S0, kN/m2: Boverket's snow map (BFS 2024:6, 1.0 to 5.5)", 2.0)
+        add("App::PropertyFloat", "Covering", "Structure",
+            "Permanent load on the shell surface, kN/m2 (sheathing, roofing)", 0.5)
+        enum("SafetyClass", "Structure", "SK1 to SK3 (gamma_d 0.83, 0.91, 1.00)", ("SK1", "SK2", "SK3"), "SK2")
+        enum("ServiceClass", "Structure", "EN 1995-1-1 service class", ("1", "2", "3"), "2")
+        from .structure import GRADES
+        enum("Grade", "Structure", "Timber: EN 338 solid or EN 14080 glulam class", GRADES, "C24")
+        add("App::PropertyPercent", "Utilisation", "Report",
+            "Worst member, from the last Check structure (axial only: see its notes)")
         add("App::PropertyBool", "BoltHoles", "Framework", "Drill the bolt holes", True)
 
         for name, doc in (("Struts", "Dome edges"), ("Hubs", "Dome vertices"), ("Triangles", ""),
@@ -128,7 +162,7 @@ class DomeFrame:
         add("App::PropertyLength", "BaseWidth", "Report", "Widest base dimension, hub points")
         add("App::PropertyStringList", "Warnings", "Report", "")
         for name in ("Struts", "Hubs", "Triangles", "StrutTypes", "HubTypes", "Height", "BaseWidth",
-                     "Warnings"):
+                     "Warnings", "Utilisation"):
             obj.setEditorMode(name, 1)
 
     def onDocumentRestored(self, obj):
@@ -143,6 +177,10 @@ class DomeFrame:
                 obj.System = vals["System"]
             if "BaseRow" not in vals:
                 obj.BaseRow = "none"
+            if "Pattern" not in vals:
+                obj.Pattern = "triangles"
+            if "Subdivision" not in vals:
+                obj.Subdivision = "I"
             for k, v in vals.items():
                 if k != "System":
                     setattr(obj, k, v)
@@ -180,6 +218,7 @@ def spec_of(obj):
         dome=DomeParams(radius=v(obj.Diameter) / 2, frequency=int(obj.Frequency),
                         base_ring=int(obj.BaseRing), wall_extension=0.0, twist=v(obj.Twist),
                         polyhedron=str(obj.Polyhedron), subdivision=str(obj.Subdivision),
+                        pattern=str(getattr(obj, "Pattern", "triangles")),
                         wall_mode="tangent" if str(obj.BaseRow) == "none" else str(obj.BaseRow),
                         wall_height=0.0 if str(obj.BaseRow) == "none" else v(obj.WallHeight)),
         system=system, connector=conn, section=str(obj.Section),
@@ -189,10 +228,20 @@ def spec_of(obj):
                                 strap_reach=v(obj.StrapReach), gap=v(obj.EndGap),
                                 bolt_diameter=v(obj.BoltDiameter), bolt_first=v(obj.BoltFirst),
                                 bolt_spacing=v(obj.BoltSpacing)),
+        star=F.StarParams(thickness=v(obj.StarThickness), arm=v(obj.StarArm), gap=v(obj.StarGap),
+                          layers=str(obj.StarLayers), screw=v(obj.StarScrew),
+                          screw_length=v(obj.StarScrewLength)),
         printed=F.PrintedParams(socket=v(obj.SocketDepth), wall=v(obj.PrintWall),
                                 clearance=v(obj.PrintClearance), screw=v(obj.ScrewHole)),
         frame=FrameParams(rip=str(obj.Rip)),
     ), bool(obj.BoltHoles)
+
+
+def load_spec(obj):
+    from . import structure as S
+    return S.LoadSpec(s0=float(obj.GroundSnow), covering=float(obj.Covering),
+                      safety_class=int(str(obj.SafetyClass)[2]), service_class=int(str(obj.ServiceClass)),
+                      grade=str(obj.Grade))
 
 
 def build_cached(spec_holes):
@@ -229,7 +278,7 @@ def solids_of(fw, holes=True):
                     continue
             out.append(s)
         shapes[kind] = out
-    if fw.sockets or fw.spec.connector == "strap tube":
+    if fw.sockets or fw.spec.connector in ("strap tube", "star plates"):
         # One piece per hub: a printed hub's core and sleeves, socketed; or a
         # tube and its straps, welded, then drilled for the strut bolts.
         pieces = {}

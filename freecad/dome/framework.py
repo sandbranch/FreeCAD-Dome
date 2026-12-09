@@ -35,7 +35,7 @@ from .framing import FrameParams, Panels, Plane, convex, prism_planes
 from .geodesic import DomeParams, build_dome
 
 SYSTEMS = ("struts", "panels")
-STRUT_CONNECTORS = ("strap tube", "printed")
+STRUT_CONNECTORS = ("strap tube", "star plates", "printed")
 PANEL_CONNECTORS = ("tube hubs", "hub plates", "bolted panels")
 CONNECTORS = STRUT_CONNECTORS + PANEL_CONNECTORS
 KINDS = ("Members", "Connectors", "Hardware")
@@ -61,6 +61,23 @@ class StrapTubeParams:
 
 
 @dataclass
+class StarParams:
+    """Flat steel stars on the struts' faces (VikingDome STAR type): one arm
+    per strut, two screws per arm, struts cut square with a gap at the node.
+    VikingDome publishes the form (galvanised steel, arms bent to the hub
+    angle, two screws per arm, 1 to 4 layers), not these sizes: they are
+    defaults."""
+    thickness: float = 3.0
+    arm: float = 200.0             # arm length past the strut end, mm
+    gap: float = 10.0              # least gap between strut ends at a node
+    layers: str = "both"           # "outer" or "both" (outer and inner face)
+    screw: float = 6.0             # screw diameter
+    screw_length: float = 60.0
+    screw_first: float = 40.0      # strut end to the first screw
+    screw_spacing: float = 90.0
+
+
+@dataclass
 class PrintedParams:
     socket: float = 50.0
     wall: float = 4.0
@@ -78,6 +95,7 @@ class Spec:
     width: float = 38.0            # across the radial plane (2x = 38 mm)
     depth: float = 140.0           # in the radial plane, square to the strut (2x6 = 140 mm)
     strap: StrapTubeParams = field(default_factory=StrapTubeParams)
+    star: StarParams = field(default_factory=StarParams)
     printed: PrintedParams = field(default_factory=PrintedParams)
     frame: FrameParams = field(default_factory=FrameParams)   # panels: the rest of the panel values
 
@@ -224,6 +242,22 @@ class StrapTube:
             self._setback[key] = s
         return self._setback[key]
 
+    def reach(self, v, e):
+        """Strap length past the strut end: StrapReach, or less on a short
+        edge so the straps from its two hubs stay apart."""
+        L = V.length(V.sub(self.d.verts[e[1]], self.d.verts[e[0]]))
+        room = (L - self.setback(e[0], e) - self.setback(e[1], e)) / 2 - self.p.gap
+        return max(0.0, min(self.p.strap_reach, room))
+
+    def bolt_positions(self, v, e):
+        """Bolt centres past the strut end: two, or one where the strap is short."""
+        P = self.p
+        r = self.reach(v, e)
+        xs = [P.bolt_first, P.bolt_first + P.bolt_spacing]
+        if xs[1] + P.washer / 2 > r:
+            xs = [min(P.bolt_first, r / 2)]
+        return xs
+
     def tube(self, v):
         d, p = self.d, self.d.verts[v]
         a = hub_axis(d, v)
@@ -246,7 +280,7 @@ class StrapTube:
                   Plane(k2, V.dot(k2, p) + self.p.strap_width / 2),
                   Plane(V.mul(k2, -1), -V.dot(k2, p) + self.p.strap_width / 2),
                   Plane(V.mul(rr, -1), -(V.dot(rr, p) + self.strap_root(v))),   # into the tube wall
-                  Plane(u, V.dot(u, p) + s + self.p.strap_reach)]
+                  Plane(u, V.dot(u, p) + s + self.reach(v, e))]
             q = convex(pl, tag=("strap", v, e, side))
             if q is not None:
                 out.append(q)
@@ -260,8 +294,8 @@ class StrapTube:
         s = self.setback(v, e)
         w2, t, P = self.s.width / 2, self.p.strap_thickness, self.p
         out = []
-        for i in range(2):
-            c = V.add(p, V.mul(u, s + P.bolt_first + i * P.bolt_spacing))
+        for i, x in enumerate(self.bolt_positions(v, e)):
+            c = V.add(p, V.mul(u, s + x))
             reach = w2 + t + P.nut + 2.0
             sh = prism_planes(c, k1, P.bolt_diameter / 2 / math.cos(math.pi / 12), 12)
             sh += [Plane(k1, V.dot(k1, c) + reach), Plane(V.mul(k1, -1), -V.dot(k1, c) + w2 + t + P.head)]
@@ -279,18 +313,159 @@ class StrapTube:
         if P.bolt_first + P.bolt_spacing + P.washer / 2 > P.strap_reach:
             self.warnings.append("the second bolt's washer runs past the strap end: "
                                  "lengthen StrapReach or move the bolts in")
-        for e in self.d.edges:
-            L = V.length(V.sub(self.d.verts[e[1]], self.d.verts[e[0]]))
-            s0, s1 = self.setback(e[0], e), self.setback(e[1], e)
-            if s0 + s1 + 2 * P.strap_reach > L:
-                self.warnings.append(f"straps from both hubs meet on edge {e}: shorten StrapReach")
-                break
+        short = [e for e in self.d.edges if self.reach(e[0], e) < P.strap_reach - 1e-6]
+        if short:
+            one = sum(1 for e in short for v in e if len(self.bolt_positions(v, e)) == 1)
+            self.warnings.append(f"{len(short)} short edges get shorter straps"
+                                 + (f", {one} strut ends one bolt only" if one else ""))
         big = [self.tube_radius(v) for v in range(len(self.d.verts)) if self.tube_radius(v) > self.rc + 1e-6]
         if big:
             dmax = 2 * max(big) * math.cos(math.pi / 24)
             self.warnings.append(
                 f"{len(big)} hubs crowd their struts too close for a {self.p.tube_diameter:.1f} mm tube: "
                 f"their tubes are made larger, up to {dmax:.0f} mm (or set TubeDiameter to that)")
+
+
+# ------------------------------------------------------------ star plates
+
+class StarPlate:
+    """A flat steel star on the outer face of the struts at a hub (and one on
+    the inner face with two layers). Each arm lies on its own strut's face;
+    round the hub axis the star is cut into one wedge per strut on the
+    bisector planes between neighbouring struts, each wedge in its own
+    arm's plane (a strut's face tilts only a few degrees from the next, so
+    the steps between wedges are fractions of a millimetre near the axis).
+    FreeCAD fuses a hub's pieces into one plate per layer."""
+
+    def __init__(self, dome, spec):
+        self.d, self.s, self.p = dome, spec, spec.star
+        self.warnings = []
+        self._setback = {}
+        self._need = {}
+
+    def need(self, v):
+        """Radius from the hub axis beyond which the strut ends clear each
+        other by ``gap``, and the centre of the star."""
+        if v not in self._need:
+            half = self.s.width / 2
+            r = 2 * self.p.gap
+            for th in _pair_angles(self.d, v):
+                if th < math.pi:
+                    r = max(r, (half + self.p.gap / 2) / math.sin(th / 2))
+            self._need[v] = r
+        return self._need[v]
+
+    def setback(self, v, e):
+        key = (v, e)
+        if key not in self._setback:
+            d = self.d
+            u = leaving(d, v, e)
+            _, _, _, k1, k2 = strut_frame(d, e)
+            rr = radial_out(d, v, e)
+            s = 0.0
+            for y in (-self.s.depth / 2, self.s.depth / 2):
+                s = max(s, (self.need(v) - y * V.dot(k2, rr)) / V.dot(u, rr))
+            self._setback[key] = s
+        return self._setback[key]
+
+    def arm(self, v, e):
+        """Arm length past the strut end, shortened on a short edge."""
+        L = V.length(V.sub(self.d.verts[e[1]], self.d.verts[e[0]]))
+        room = (L - self.setback(e[0], e) - self.setback(e[1], e)) / 2 - self.p.gap / 2
+        return max(0.0, min(self.p.arm, room))
+
+    def screw_positions(self, v, e, lay):
+        P = self.p
+        stagger = 0.0 if lay == 1 else P.screw_spacing / 2    # inner screws miss the outer ones
+        xs = [P.screw_first + stagger + i * P.screw_spacing for i in range(2)]
+        a = self.arm(v, e)
+        xs = [x for x in xs if x + P.screw <= a]
+        if not xs:
+            xs = [a / 2 + (0.0 if lay == 1 else min(a / 4, P.screw * 2))]
+        return xs
+
+    def _neighbours(self, v):
+        """Edges at v in turn round the hub axis."""
+        d = self.d
+        a = hub_axis(d, v)
+        ref = (1.0, 0.0, 0.0) if abs(a[0]) < 0.9 else (0.0, 1.0, 0.0)
+        e1 = V.unit(V.sub(ref, V.mul(a, V.dot(ref, a))))
+        e2 = V.cross(a, e1)
+        es = [e for e in d.edges if v in e]
+        return sorted(es, key=lambda e: math.atan2(V.dot(radial_out(d, v, e), e2),
+                                                   V.dot(radial_out(d, v, e), e1)))
+
+    def layers(self):
+        return (1, -1) if self.p.layers == "both" else (1,)
+
+    def pieces(self, v):
+        """The star's pieces at v: per strut and layer, a wedge round the axis
+        and the arm along the strut."""
+        d, p = self.d, self.d.verts[v]
+        a = hub_axis(d, v)
+        es = self._neighbours(v)
+        out = []
+        t = self.p.thickness
+        for k, e in enumerate(es):
+            u = leaving(d, v, e)
+            _, _, _, k1, k2 = strut_frame(d, e)
+            rr = radial_out(d, v, e)
+            s = self.setback(v, e)
+            cut = []                      # this strut's side of the bisectors
+            if len(es) > 1:
+                for o in (es[k - 1], es[(k + 1) % len(es)]):
+                    ro = radial_out(d, v, o)
+                    n = V.sub(ro, rr)
+                    if V.length(n) > 1e-9:
+                        n = V.unit(n)
+                        cut.append(Plane(n, V.dot(n, p)))
+            for lay in self.layers():
+                face = V.dot(k2, p) + lay * self.s.depth / 2
+                n = V.mul(k2, lay)
+                slab = [Plane(V.mul(n, -1), -lay * face), Plane(n, lay * face + t)]
+                lat = [Plane(k1, V.dot(k1, p) + self.s.width / 2),
+                       Plane(V.mul(k1, -1), -V.dot(k1, p) + self.s.width / 2)]
+                hub = prism_planes(p, a, self.need(v), 24)
+                q = convex(slab + cut + hub, tag=("star", v, e, lay, "hub"))
+                if q is not None:
+                    out.append(q)
+                arm = slab + cut + lat + [Plane(u, V.dot(u, p) + s + self.arm(v, e)),
+                                          Plane(V.mul(rr, -1), -(V.dot(rr, p) + self.need(v)))]
+                q = convex(arm, tag=("star", v, e, lay, "arm"))
+                if q is not None:
+                    out.append(q)
+        return out
+
+    def screws(self, v, e):
+        """Two screws per arm and layer, square to the face, into the strut."""
+        d, p = self.d, self.d.verts[v]
+        u = leaving(d, v, e)
+        _, _, _, _, k2 = strut_frame(d, e)
+        s = self.setback(v, e)
+        P = self.p
+        out = []
+        for lay in self.layers():
+            n = V.mul(k2, lay)
+            for i, x in enumerate(self.screw_positions(v, e, lay)):
+                c = V.add(p, V.mul(u, s + x))
+                top = V.dot(n, c) + self.s.depth / 2 + P.thickness
+                pl = prism_planes(c, n, P.screw / 2 / math.cos(math.pi / 12), 12)
+                pl += [Plane(n, top), Plane(V.mul(n, -1), -(top - P.screw_length))]
+                q = convex(pl, tag=("screw", (v, e), lay, i))
+                if q is not None:
+                    out.append(q)
+        return out
+
+    def check(self):
+        P = self.p
+        last = P.screw_first + P.screw_spacing * (1.5 if P.layers == "both" else 1.0)
+        if last + P.screw > P.arm:
+            self.warnings.append("the last screw is past the star's arm: lengthen the arm or move the screws in")
+        if P.screw_length - P.thickness > self.s.depth - 5:
+            self.warnings.append("the screws come out through the strut's far face: shorten them")
+        short = [e for e in self.d.edges if self.arm(e[0], e) < P.arm - 1e-6]
+        if short:
+            self.warnings.append(f"{len(short)} short edges get shorter star arms (and fewer screws)")
 
 
 def _screw_hole(dome, v, e, r, sp, d):
@@ -310,6 +485,25 @@ def _build_struts(spec, dome):
     parts = {k: [] for k in KINDS}
     fw = Framework(spec, dome, parts, [])
     round_ = spec.section == "round"
+    if spec.connector == "star plates":
+        hub = StarPlate(dome, spec)
+        hub.check()
+        fw.warnings += hub.warnings
+        for e in dome.edges:
+            s0, s1 = hub.setback(e[0], e), hub.setback(e[1], e)
+            fw.setbacks[(e[0], e)], fw.setbacks[(e[1], e)] = s0, s1
+            q = strut(dome, e, spec.width, spec.depth, s0, s1)
+            if q is not None:
+                parts["Members"].append(q)
+        for v in range(len(dome.verts)):
+            parts["Connectors"] += hub.pieces(v)
+            for e in dome.edges:
+                if v in e:
+                    for sc in hub.screws(v, e):
+                        parts["Hardware"].append(sc)
+                        fw.drills.append((sc, [("strut", e)] + [("star", v, e, sc.tag[2], k)
+                                                                for k in ("hub", "arm")]))
+        return fw
     if spec.connector == "printed":
         from . import struts as S
         sp = S.StrutParams(section="round" if round_ else "square", size=spec.width,
@@ -395,7 +589,11 @@ def build(spec=None):
     if spec.system == "struts":
         if spec.connector not in STRUT_CONNECTORS:
             raise ValueError(f"{spec.connector!r} is not a strut connector ({', '.join(STRUT_CONNECTORS)})")
-        return _build_struts(spec, dome)
+        fw = _build_struts(spec, dome)
+        if any(len(f) > 3 for f in dome.faces):
+            fw.warnings.append("struts alone on hexagons are not stable: three struts on a pinned node "
+                               "fold; use panels (the panels carry the shear), or rigid hubs")
+        return fw
     if spec.system == "panels":
         if spec.connector not in PANEL_CONNECTORS:
             raise ValueError(f"{spec.connector!r} is not a panel connector ({', '.join(PANEL_CONNECTORS)})")
@@ -489,7 +687,8 @@ def report(fw):
     """Plain text: members to cut, hubs to make."""
     sp = fw.spec
     out = [f"Framework: {sp.system}, {sp.connector}; {len(fw.dome.edges)} edges, "
-           f"{len(fw.dome.verts)} hubs, {len(fw.dome.faces)} triangles"]
+           f"{len(fw.dome.verts)} hubs, {len(fw.dome.faces)} "
+           f"{'triangles' if all(len(f) == 3 for f in fw.dome.faces) else 'faces'}"]
     mem = member_rows(fw)
     if mem:
         out += ["", "Struts (cut lengths, square ends):"]

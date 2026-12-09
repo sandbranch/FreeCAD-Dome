@@ -482,7 +482,8 @@ class Panels:
 
     def face_edges(self, f):
         t = self.dome.faces[f]
-        return [(min(t[i], t[(i + 1) % 3]), max(t[i], t[(i + 1) % 3])) for i in range(3)]
+        n = len(t)
+        return [(min(t[i], t[(i + 1) % n]), max(t[i], t[(i + 1) % n])) for i in range(n)]
 
     def cone(self, f):
         """The panel's cone from the sphere centre, cut off at the floor."""
@@ -661,7 +662,10 @@ class Panels:
         o = e[0] if e[1] == v else e[1]
         half = V.dist(d.verts[v], d.verts[o]) / 2
         x1 = self.first_bolt(v, e)
-        return max(x1, min(x1 + 120.0, half - 60.0))
+        x2 = max(x1, min(x1 + 120.0, half - 60.0))
+        if x2 - x1 < self.fp.washer + 10.0:
+            return x1        # too short for two: one bolt (the edges a flat cut makes at a sill)
+        return x2
 
     def corner_clear(self, f):
         """Half-spaces keeping a panel's bay clear of the hub tubes."""

@@ -117,20 +117,32 @@ def dormer_parts(panels, f, dp):
         return [], f"triangle {f} is too steep for a dormer"
     out = panels.outer[f]
     T = [out.flipped(), front, panels.floor] + panels.cone(f)
-    eac = (min(a, c), max(a, c))
-    ebc = (min(b, c), max(b, c))
-    r1, r2 = panels.radial(f, eac), panels.radial(f, ebc)
+    # A triangular pyramid on the triangle (JP2009235837A's bay window): the
+    # glass stands upright on the base edge, its top P level with the top hub
+    # C, straight out from C; the two cheeks run from the sloping edges to P.
+    # P lies inside the triangle's cone (below where the cone's edge planes
+    # meet the front plane), so the dormer stays inside its own panel.
+    P = V.add(C, V.mul(h, front.d - V.dot(h, C)))
+    mid = V.mul(V.add(V.add(A, B), V.add(C, P)), 0.25)
+
+    def cheek(p0, p1):
+        n = V.unit(V.cross(V.sub(p1, p0), V.sub(P, p0)))
+        if V.dot(n, V.sub(mid, p0)) > 0:
+            n = V.mul(n, -1)
+        return Plane(n, V.dot(n, p0))
+
+    c1, c2 = cheek(A, C), cheek(B, C)
     parts = []
-    for r, ro in ((r1, r2), (r2, r1)):
+    for r, ro in ((c1, c2), (c2, c1)):
         nn = V.sub(r.n, ro.n)
         ln = V.length(nn)
-        planes = T + [r.flipped(dp.wall)]
+        planes = T + [r, r.flipped(dp.wall)]
         if ln > 1e-9:
             planes.append(Plane(V.mul(nn, -1 / ln), (ro.d - r.d) / ln))
         q = convex(planes, tag=("dormer cheek", f))
         if q is not None:
             parts.append(q)
-    g = convex(T + [front.flipped(dp.glass), Plane(r1.n, r1.d - dp.wall), Plane(r2.n, r2.d - dp.wall)],
+    g = convex(T + [front.flipped(dp.glass), Plane(c1.n, c1.d - dp.wall), Plane(c2.n, c2.d - dp.wall)],
                tag=("dormer glass", f))
     if g is not None:
         parts.append(g)

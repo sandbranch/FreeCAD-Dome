@@ -36,6 +36,7 @@ class DomeParams:
     wall_extension: float = 900.0   # floor this far below the lowest base hub, mm
     twist: float = 0.0              # rotation about the vertical axis, degrees
     polyhedron: str = "icosahedron"  # or "octahedron" (four-fold, flat at every hemisphere)
+    pattern: str = "triangles"      # or "hexagons": the Goldberg dual (see build_dual)
     subdivision: str = "I"          # class I (alternate) or class II (triacon)
     wall_mode: str = "tangent"      # how the lowest row reaches the floor: "tangent" or "cylinder"
     wall_height: float = 0.0        # if > 0: floor this far below the ring above the base
@@ -89,8 +90,14 @@ class Dome:
                              for i in range(len(p))))
 
     def face_normal(self, f):
-        a, b, c = (self.verts[i] for i in self.faces[f])
-        return V.unit(V.cross(V.sub(b, a), V.sub(c, a)))
+        """Outward unit normal (Newell's method: exact for a flat polygon)."""
+        pts = [self.verts[i] for i in self.faces[f]]
+        n = [0.0, 0.0, 0.0]
+        for p, q in zip(pts, pts[1:] + pts[:1]):
+            n[0] += (p[1] - q[1]) * (p[2] + q[2])
+            n[1] += (p[2] - q[2]) * (p[0] + q[0])
+            n[2] += (p[0] - q[0]) * (p[1] + q[1])
+        return V.unit(tuple(n))
 
     def face_centroid(self, f):
         return V.centroid([self.verts[i] for i in self.faces[f]])
@@ -276,7 +283,7 @@ def convex_hull(pts, eps=1e-10):
 def _edges(faces):
     ef = {}
     for fi, f in enumerate(faces):
-        for a, b in ((f[0], f[1]), (f[1], f[2]), (f[2], f[0])):
+        for a, b in zip(f, f[1:] + f[:1]):
             ef.setdefault((min(a, b), max(a, b)), []).append(fi)
     return ef
 
@@ -314,6 +321,10 @@ def build_dome(p=None):
     p = p or DomeParams()
     if p.radius <= 0:
         raise ValueError("radius must be positive")
+    if p.pattern == "hexagons":
+        return build_dual(p)
+    if p.pattern != "triangles":
+        raise ValueError(f"unknown pattern {p.pattern!r}")
     sv, sf = geodesic_sphere(p.frequency, p.polyhedron, p.subdivision)
     ring = _rings(sv, _edges(sf))
     last = max(ring)
@@ -379,6 +390,102 @@ def build_dome(p=None):
     return d
 
 
+def dual_ring_count(frequency, polyhedron="icosahedron", subdivision="I"):
+    """For the hexagon pattern: rings of faces; base_ring one more than this
+    gives the whole closed sphere."""
+    return ring_count(frequency, polyhedron, subdivision)
+
+
+def build_dual(p):
+    """The Goldberg dual of the geodesic sphere: one face per geodesic hub
+    (12 pentagons, or 6 squares on the octahedron, and hexagons), one node
+    per geodesic triangle, every node three-way.
+
+    Every face lies exactly in the plane tangent to the sphere at its
+    geodesic hub, and each node is where its three faces' planes meet, so
+    every panel is exactly flat (nodes on the sphere would warp the
+    hexagons). ``radius`` is the radius of that tangent sphere; the nodes
+    stand a little outside it. The dome is cut flat by the horizontal plane
+    through the geodesic hubs of ring ``base_ring`` (rings counted from the
+    top, as for triangles), so the faces of that ring are cut through the
+    middle and the base is level; base_ring = the last ring + 1 is the
+    closed sphere. wall_extension, wall_mode and wall_height do not apply."""
+    sv, sf = geodesic_sphere(p.frequency, p.polyhedron, p.subdivision)
+    ring_v = _rings(sv, _edges(sf))
+    last = max(ring_v)
+    if not 1 <= p.base_ring <= last + 1:
+        raise ValueError(f"base_ring must be between 1 and {last + 1} ({last + 1} = the whole sphere)")
+    tw = math.radians(p.twist)
+    nodes = []
+    for f in sf:
+        n = [V.unit(sv[i]) for i in f]
+        nodes.append(_solve3(n, (1.0, 1.0, 1.0)))
+    around = {}
+    for t, f in enumerate(sf):
+        for i in f:
+            around.setdefault(i, []).append(t)
+    faces = []
+    for v in range(len(sv)):
+        a = V.unit(sv[v])
+        ref = V.unit(V.sub(nodes[around[v][0]], V.mul(a, V.dot(a, nodes[around[v][0]]))))
+        side = V.cross(a, ref)
+        faces.append(sorted(around[v], key=lambda t: math.atan2(V.dot(side, nodes[t]),
+                                                               V.dot(ref, nodes[t]))))
+    pts = [V.rotate_z(V.mul(q, p.radius), tw) for q in nodes]
+    if p.base_ring == last + 1:
+        verts, faces = pts, [tuple(f) for f in faces]
+        edges = _edges(faces)
+        d = Dome(params=p, verts=verts, faces=faces, ring=_rings(verts, edges), base=[],
+                 z_floor=min(v[2] for v in verts))
+        d._unextended_base_z = [d.z_floor]
+        _classify(d)
+        return d
+    # A flat cut: the plane through the geodesic hubs of ring base_ring (the
+    # middle of that ring of faces), each face clipped by it. A clipped face
+    # stays flat; where the plane crosses an edge a new node stands, and the
+    # cut makes the sill.
+    zc = sum(sv[v][2] for v in range(len(sv)) if ring_v[v] == p.base_ring) / \
+        sum(1 for v in range(len(sv)) if ring_v[v] == p.base_ring) * p.radius
+    verts, index = [], {}
+
+    def node(key, q):
+        if key not in index:
+            index[key] = len(verts)
+            verts.append(q)
+        return index[key]
+
+    out = []
+    for f in faces:
+        poly = []
+        for t0, t1 in zip(f, f[1:] + f[:1]):
+            q0, q1 = pts[t0], pts[t1]
+            in0, in1 = q0[2] >= zc - 1e-9, q1[2] >= zc - 1e-9
+            if in0:
+                poly.append(node(("n", t0), q0))
+            if in0 != in1:
+                s_ = (zc - q0[2]) / (q1[2] - q0[2])
+                q = V.add(q0, V.mul(V.sub(q1, q0), s_))
+                poly.append(node(("c", min(t0, t1), max(t0, t1)), (q[0], q[1], zc)))
+        poly = [x for k, x in enumerate(poly) if x != poly[k - 1]]
+        if len(poly) >= 3:
+            out.append(tuple(poly))
+    faces = out
+    edges = _edges(faces)
+    base = sorted({i for i, q in enumerate(verts) if abs(q[2] - zc) < 1e-6},
+                  key=lambda i: V.azimuth(verts[i]))
+    d = Dome(params=p, verts=verts, faces=faces, ring=_rings(verts, edges), base=base, z_floor=zc)
+    d._unextended_base_z = [zc] * len(base)
+    _classify(d)
+    return d
+
+
+def _solve3(n, d):
+    """x with n[k] . x = d[k] for three planes (Cramer's rule)."""
+    det = V.dot(n[0], V.cross(n[1], n[2]))
+    return V.mul(V.add(V.add(V.mul(V.cross(n[1], n[2]), d[0]), V.mul(V.cross(n[2], n[0]), d[1])),
+                       V.mul(V.cross(n[0], n[1]), d[2])), 1.0 / det)
+
+
 def _classify(d):
     """Edge classes A, B, ... by length (shortest first); face classes by edges."""
     d.edge_faces = _edges(d.faces)
@@ -404,7 +511,7 @@ def _classify(d):
         d.class_lengths.setdefault(d.edge_class[e], L)
     fkeys = []
     for f in d.faces:
-        es = [(min(a, b), max(a, b)) for a, b in ((f[0], f[1]), (f[1], f[2]), (f[2], f[0]))]
+        es = [(min(a, b), max(a, b)) for a, b in zip(f, f[1:] + f[:1])]
         fkeys.append("".join(sorted(d.edge_class[e] for e in es)))
     order = sorted(set(fkeys), key=lambda k: (k, ))
     names = {k: k for k in order}

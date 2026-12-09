@@ -169,7 +169,28 @@ class ExportHubsCommand(CutListCommand):
         App.Console.PrintMessage(f"Wrote {len(paths)} hub files to {folder}\n")
 
 
+class CheckStructureCommand:
+    def GetResources(self):
+        return {"Pixmap": ICON, "MenuText": "Check structure",
+                "ToolTip": "Self weight, covering and snow (Swedish rules) on the selected framework, "
+                "every strut checked in compression or tension (EN 1995-1-1): a first look, "
+                "printed to the report view"}
+
+    def IsActive(self):
+        return _selected_frame() is not None
+
+    def Activated(self):
+        from . import frame_features as FF, structure as S
+        frame = _selected_frame()
+        _, fw = FF.build_cached(FF.spec_of(frame))
+        ls = FF.load_spec(frame)
+        ck = S.check(fw, ls)
+        frame.Utilisation = min(100, int(round(100 * ck.governing.get("utilisation", 0.0))))
+        App.Console.PrintMessage(S.report(ck, ls) + "\n")
+
+
 Gui.addCommand("Dome_House", DomeHouseCommand())
+Gui.addCommand("Dome_CheckStructure", CheckStructureCommand())
 Gui.addCommand("Dome_New", NewDomeCommand())
 Gui.addCommand("Dome_Frame", FrameCommand())
 Gui.addCommand("Dome_CutList", CutListCommand())
