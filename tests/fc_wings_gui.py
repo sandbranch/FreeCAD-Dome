@@ -68,7 +68,7 @@ def shoot():
         view.fitAll()
         for i, (name, _, _) in enumerate(STYLES):
             x = 14000 * i
-            look(view, name, (x, -4000, 2200), (x + 7000, -15500, 5200))
+            look(view, name, (x + 600, -1500, 2400), (x + 6500, -13500, 5000))
         look(view, "wing_all.png", (14000, -2000, 2500), (14000, -38000, 13000))
         log("DOME_WINGS_GUI_OK")
     except Exception:

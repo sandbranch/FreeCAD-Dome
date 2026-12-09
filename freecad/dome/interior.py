@@ -16,6 +16,7 @@ five apex triangles stand on five rectangular walls rising from the apex
 pentagon. Sizes are not published: every size here is a default to edit.
 """
 
+import dataclasses
 import math
 from dataclasses import dataclass, field
 
@@ -75,6 +76,8 @@ class WingParams:
     lean: float = 0.0             # side walls lean in this far from vertical, degrees
     inset: float = 0.0            # the end wall stands this far back: a porch under the roof
     open_end: bool = False        # no end wall: a drive-in (a carport) or a covered way
+    snap: bool = False            # fit the wing to the dome's lattice (snap_wings)
+    eaves: float = 0.0            # set by snap_wings: the eaves hubs' height above the floor
     wall: float = 140.0
     roof: float = 150.0
     door: bool = True
@@ -483,6 +486,53 @@ WING_STYLES = {
     "A-frame": dict(width=4200.0, wall_height=0.0, lean=0.0, pitch=70.0),
     "gable": dict(width=2700.0, wall_height=2400.0, lean=0.0, pitch=30.0),
 }
+
+
+def snap_wings(dome, wp):
+    """The wing fitted to the dome's lattice (David, 2026-12-09: wings off the
+    lattice cut triangles anywhere and left holes). The wing stands on a
+    floor hub at one of the five-fold positions (azimuth a multiple of 72
+    degrees from a symmetric hub), and each leaning wall runs in the plane
+    through the strut from the next floor hub up to the eaves hub: the wing's
+    section is then three whole wall-row triangles pushed straight out, the
+    down triangle on the hub and the two upright ones beside it, and the
+    opening's edges run along struts. Leaning style: the knee at the eaves
+    hubs, the gable at ``pitch``. A-frame: those strut lines carried up to a
+    ridge. Gable (lean 0): only the azimuth snaps. Returns new WingParams."""
+    if dome.closed or not dome.floor_polygon:
+        return wp
+    hubs = dome.base
+    pos = {i: dome.verts[i] for i in hubs}
+    az = math.radians(wp.azimuth)
+    # The five symmetric floor hubs (with a neighbour at the same distance on
+    # each side) lie every 72 degrees from azimuth 0; take the nearest.
+    a = math.radians(round(math.degrees(az) / 72.0) * 72.0)
+    hub = min(hubs, key=lambda i: abs((math.atan2(pos[i][1], pos[i][0]) - a + math.pi) % (2 * math.pi) - math.pi))
+    ah = math.atan2(pos[hub][1], pos[hub][0])
+    u = (math.cos(ah), math.sin(ah))
+    w = (-u[1], u[0])
+    zf = dome.z_floor
+    ring = dome.ring
+    base = dome.params.base_ring
+    # The floor hubs either side, and the eaves hubs of the down triangle on this hub.
+    floor_n = [i for f in dome.faces if hub in f for i in f if i in pos and i != hub]
+    eaves = [i for f in dome.faces if hub in f for i in f if ring[i] == base - 1]
+    if len(set(floor_n)) != 2 or len(set(eaves)) < 2:
+        return dataclasses.replace(wp, azimuth=math.degrees(ah))
+    across = lambda p: p[0] * w[0] + p[1] * w[1]  # noqa: E731
+    wf = sum(abs(across(pos[i])) for i in set(floor_n)) / 2
+    # The two eaves hubs on the down triangle: the pair nearest the axis.
+    ev = sorted(set(eaves), key=lambda i: abs(across(dome.verts[i])))[:2]
+    we = sum(abs(across(dome.verts[i])) for i in ev) / 2
+    he = sum(dome.verts[i][2] for i in ev) / 2 - zf
+    slope = he / (wf - we)
+    if wp.wall_height <= 0:            # A-frame on the strut lines
+        new = dict(width=2 * wf, pitch=math.degrees(math.atan(slope)))
+    elif wp.lean > 0:                  # leaning walls along the struts, knee at the eaves
+        new = dict(width=2 * wf, wall_height=he, lean=math.degrees(math.atan((wf - we) / he)))
+    else:
+        new = {}
+    return dataclasses.replace(wp, azimuth=math.degrees(ah) % 360.0, eaves=he, **new)
 
 
 def _offset(poly, t):

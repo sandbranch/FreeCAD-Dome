@@ -118,8 +118,11 @@ a default here, and every one is editable (see [Assumptions](#assumptions)).
   frame, leaving a void of 216, 144 or 72 degrees open to the roof. A spiral
   stair rises in the void.
 - **Extensions.** Gable-roofed wings stand in any of the five positions, with
-  doors and side windows and their own slabs. The opening in the dome is
-  framed with headers and trimmers instead of leaving cut boards.
+  doors and side windows and their own slabs. A wing is fitted to the
+  lattice (`ExtensionSnap`, on by default): it stands on a floor hub, its
+  walls lie on the struts beside it, and its opening is the three triangles
+  round that hub, left out whole, so no board is cut. Wings off the lattice
+  and passages are framed with headers and trimmers instead.
 - **Foundation.** A concrete slab follows the plan.
 - **Strut domes.** One strut per edge with square ends, all struts of a class
   the same length, joined by 3D printed hubs with a socket per strut. Each
@@ -287,9 +290,10 @@ These are defaults, not published figures. Change them in the properties:
   square column, with 45 x 200 joists at 455 mm; the void is 144 degrees.
 - **Stair.** 800 mm radius, 200 mm rise.
 - **Cupola.** The apex triangles are lifted 600 mm on 90 mm walls.
-- **Wings.** Read off photographs of built dome houses: 3.3 m wide,
-  projecting 1.8 m beyond the plan, walls leaning in 14 degrees to a knee
-  at 2.6 m under a 20 degree gable (`ExtensionStyle` also gives the alpine
+- **Wings.** Read off photographs of built dome houses (3.3 m wide, walls
+  leaning in 14 degrees to a knee at 2.6 m, a 20 degree gable), then fitted
+  to the lattice: on the 8.2 m house 3.36 m wide, walls leaning 17.6
+  degrees to the eaves at 2.65 m, projecting 1.8 m beyond the plan (`ExtensionStyle` also gives the alpine
   A-frame and a plain gable; `ExtensionInset` makes a porch,
   `ExtensionOpenEnd` a drive-in).
 - **Printed hubs.** 45 mm struts, 50 mm sockets, 4 mm walls, 0.4 mm

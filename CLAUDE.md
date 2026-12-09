@@ -564,11 +564,28 @@ windows all round. Not started.
 - Carport illustration (`tests/fc_carport_gui.py`): 6.5 m, open wing,
   glass on two sides, loft for storage.
 
-Queue (David, 2026-12-09), first: wings are placed by azimuth alone, not
-on the lattice, so their edges cut triangles anywhere and pieces under 25 %
-are dropped, leaving empty triangles (one above the hall on the 8.2 m
-house): snap each wing to the lattice (centred on a wall-row triangle, or
-between vertical posts), its edges along struts. Then: entrance between two vertical posts that bisect
+### Step 10 (2026-12-09): wings on the lattice
+
+David: the wings were off the lattice ("there are even empty triangles",
+"All the doors position is off"); a frame picture showed a sliced board
+standing loose in the opening. Now (`ExtensionSnap`, on in the house
+presets):
+
+- `interior.snap_wings`: the wing stands on the floor hub nearest its
+  azimuth; each wall plane holds the strut from the neighbouring floor hub
+  to the eaves hub (8.2 m house: 3.36 m wide, lean 17.6 degrees; A-frame
+  pitch 72.4 degrees).
+- `model._open_wings`: the three triangles round that hub are left out
+  whole (boards, skins, glass, the hub's tube, arms and bolts of edges no
+  kept panel has); `Model.open_faces`. The wing starts at the chord
+  between the two outer floor hubs. No void cut, no headers: `cut_frames`
+  gives only passages and unsnapped wings to the void and header code.
+- Skins keep every piece after any void cut (no envelope holes).
+- Tests: `test_wings.py` (three whole triangles, every other triangle
+  keeps its three boards), `fc_headless_test.py` checks the same in
+  FreeCAD. Renders and site pictures redone and looked at.
+
+Queue (David, 2026-12-09): entrance between two vertical posts that bisect
 the triangles beside it (also for narrow doors); glazed fronts with a door
 and the six-triangle hexagon window; the veranda roof ring on sloping posts;
 floor details from the frame drawing (footings, sill, ring beam). The tiny

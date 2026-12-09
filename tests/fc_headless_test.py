@@ -39,12 +39,24 @@ try:
     import Part
     from freecad.dome import geometry
     shapes, model = geometry.build_shapes(features.spec_of(dome))
+    # A snapped wing's opening is whole triangles left out: no headers,
+    # every kept triangle keeps its three boards, the void cuts nothing.
     members = [q for q in model.parts["Frame"] if q.tag[0] in ("header", "trimmer")]
-    log.check(len(members) > 0, f"wing opening framed: {len(members)} headers and trimmers")
-    voids = [geometry.void_solid(model, fr) for fr in model.wings]
-    frame = Part.makeCompound(shapes["Frame"])
-    v = sum(frame.common(x).Volume for x in voids)
-    log.check(v < U.TOL_VOLUME, f"wing opening clear of frame ({v:.3f} mm3)")
+    log.check(len(model.open_faces) == 3 and not members,
+              f"wing opening is {len(model.open_faces)} whole triangles, {len(members)} headers")
+    # The way in: a doorway-sized passage from the wing's end 1 m into the
+    # house is clear of the frame and the connectors.
+    import math
+    wp, d = model.spec.wings, model.dome
+    ways = []
+    for a, r0, r1, k in model.wings:
+        u = App.Vector(math.cos(a), math.sin(a), 0)
+        w = App.Vector(-math.sin(a), math.cos(a), 0)
+        ways.append(geometry._box(u, w, (r0 - 1000, r1), (-wp.door_width / 2, wp.door_width / 2),
+                                  (1.0, wp.door_height), d.z_floor))
+    solid = Part.makeCompound(shapes["Frame"] + shapes["Connectors"])
+    v = sum(solid.common(x).Volume for x in ways)
+    log.check(v < U.TOL_VOLUME, f"the way in through the wing is clear ({v:.3f} mm3)")
     U.full_check(log, "Dome house 8.2 m", dome)
 
     # Save, reopen, edit, recompute.

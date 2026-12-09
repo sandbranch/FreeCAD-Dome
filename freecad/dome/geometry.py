@@ -18,6 +18,7 @@ _CACHE = OrderedDict()
 # outside it (cut by the opening itself).
 FRAME_LAYER = ("Frame", "Glazing", "Insulation", "Connectors")
 OUTER_LAYER = ("Sheathing", "Battens", "RoofBoards", "Roofing", "Cupola", "Dormers")
+SKINS = ("Sheathing", "Battens", "RoofBoards", "Roofing")
 
 
 def poly_solid(p):
@@ -143,7 +144,7 @@ def _cut_by(items, voids, keep=0.25):
         r = s
         for v in hit:
             r = r.cut(v)
-        out.extend((tag, x) for x in r.Solids if x.Volume > keep * s.Volume)
+        out.extend((tag, x) for x in r.Solids if x.Volume > max(keep * s.Volume, 1e-3))
     return out, cut
 
 
@@ -253,11 +254,14 @@ def build_shapes(spec):
     _weld(items)
     outer = [s for k in ("Sheathing", "Battens", "RoofBoards", "Roofing") for _, s in items[k]]
     wings, glass, doors, slabs = wing_shapes(model, outer)
-    if model.wings:
-        voids = [void_solid(model, fr) for fr in model.wings]
-        grown = [void_solid(model, fr, spec.header) for fr in model.wings] if spec.header > 0 else voids
+    cut = M.cut_frames(model)
+    if cut:
+        voids = [void_solid(model, fr) for fr in cut]
+        grown = [void_solid(model, fr, spec.header) for fr in cut] if spec.header > 0 else voids
         for k in OUTER_LAYER:
-            items[k], _ = _cut_by(items[k], voids)
+            # Skins keep every piece: a dropped sliver leaves a hole in the
+            # envelope (an empty triangle above the hall, David 2026-12-09).
+            items[k], _ = _cut_by(items[k], voids, keep=0.0 if k in SKINS else 0.25)
         for k in FRAME_LAYER:
             members = [(t, s) for t, s in items[k] if t and t[0] in ("header", "trimmer")]
             rest = [(t, s) for t, s in items[k] if not (t and t[0] in ("header", "trimmer"))]

@@ -11,6 +11,7 @@ Two constructions:
 * ``struts``: one strut per edge and a printed hub at every hub.
 """
 
+import dataclasses
 import math
 from dataclasses import dataclass, field
 
@@ -22,7 +23,7 @@ from .framing import FrameParams, Panels, Plane, convex
 from .geodesic import DomeParams, build_dome
 from .interior import (CupolaParams, FoundationParams, LoftParams, StairParams, WingParams,
                        apex_cap, cupola_walls, foundation_parts, lift, loft_parts, prism,
-                       stair_parts, wing_frames, passage_problems)
+                       stair_parts, wing_frames, passage_problems, snap_wings, is_passage)
 
 KINDS = ["Frame", "Sheathing", "Glazing", "Insulation", "Connectors", "Battens", "RoofBoards",
          "Roofing", "Cupola", "Dormers", "Loft", "Stair", "Foundation", "Extensions", "Doors"]
@@ -71,6 +72,7 @@ class Model:
     wings: list = field(default_factory=list)      # wing frames (see interior.wing_frames)
     hubs: dict = field(default_factory=dict)       # struts: v -> (pieces, sockets)
     reach: float = 0.0                             # struts: hub point to strut end
+    open_faces: set = field(default_factory=set)   # triangles left out for snapped wings
 
 
 def default_glazing(dome, wings):
@@ -116,6 +118,8 @@ def build(spec=None):
         return _build_struts(spec, dome)
     if spec.construction != "panels":
         raise ValueError(f"unknown construction {spec.construction!r}")
+    if spec.wings.snap:
+        spec = dataclasses.replace(spec, wings=snap_wings(dome, spec.wings))
     panels = Panels(dome, spec.frame)
     warnings = []
     nf = len(dome.faces)
@@ -237,8 +241,11 @@ def build(spec=None):
     if not dome.closed:
         m.wings = wing_frames(dome, spec.wings)
         warnings += passage_problems(dome, spec.wings)
-        if m.wings and spec.header > 0:
-            parts["Frame"] += O.opening_members(panels, dome, spec.wings, m.wings, spec.header)
+        if spec.wings.snap and m.wings:
+            _open_wings(m)
+        cut = cut_frames(m)
+        if cut and spec.header > 0:
+            parts["Frame"] += O.opening_members(panels, dome, spec.wings, cut, spec.header)
     elif spec.wings.positions or spec.wings.passages:
         warnings.append("a whole sphere has no floor: extension wings left out")
     if spec.seams:
@@ -306,6 +313,64 @@ def cut_by_seams(m, keep=0.05):
             if V.dot(n, tip) > d - half:
                 m.warnings.append(f"the wing at {math.degrees(a) % 360:.0f} degrees runs into the seam: "
                                   "turn it away from the joined dome")
+
+
+def cut_frames(m):
+    """The wing frames whose openings are cut through the shell: passages,
+    and wings not fitted to the lattice. A snapped wing's opening is whole
+    triangles left out instead (_open_wings)."""
+    return [fr for fr in m.wings if not (m.spec.wings.snap and not is_passage(fr[3]))]
+
+
+_FACE_TAGS = {"board", "sheathing", "glass", "insulation", "batten", "roof board", "roofing"}
+
+
+def _open_wings(m):
+    """Snapped wings (interior.snap_wings): the three triangles round the
+    wing's floor hub are left out whole, their boards, skins and glass, the
+    hub they share and the arms and bolts of edges no kept panel has. The
+    opening's edges are then the neighbouring panels' own boards, along the
+    struts: nothing is sliced and no header is needed. Each wing starts at
+    the chord between the opening's two outer floor hubs."""
+    d = m.dome
+    faces_of, edge_faces = {}, {}
+    for f, t in enumerate(d.faces):
+        for i in t:
+            faces_of.setdefault(i, set()).add(f)
+        for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+            edge_faces.setdefault((min(a, b), max(a, b)), set()).add(f)
+    frames, open_ = [], set()
+    for a, r0, r1, k in m.wings:
+        if is_passage(k):
+            frames.append((a, r0, r1, k))
+            continue
+        hub = min(d.base, key=lambda i: abs((math.atan2(d.verts[i][1], d.verts[i][0]) - a + math.pi)
+                                            % (2 * math.pi) - math.pi))
+        fs = faces_of[hub]
+        open_ |= fs
+        ub = min(d.verts[i][0] * math.cos(a) + d.verts[i][1] * math.sin(a) for f in fs for i in d.faces[f])
+        frames.append((a, ub, r1, k))
+    m.wings, m.open_faces = frames, open_
+
+    def edge(e):
+        fs = edge_faces.get((min(e), max(e)), set())
+        return bool(fs) and fs <= open_
+
+    def gone(t):
+        if not t:
+            return False
+        if t[0] in _FACE_TAGS:
+            return t[1] in open_
+        if t[0] == "tube":
+            return faces_of.get(t[1], set()) <= open_
+        if t[0] == "arm":
+            return edge(t[2])
+        if str(t[0]).startswith("bolt"):
+            return edge(t[1])
+        return False
+    for kind in m.parts:
+        m.parts[kind] = [p for p in m.parts[kind] if not gone(getattr(p, "tag", None))]
+    m.glazed = [f for f in m.glazed if f not in open_]
 
 
 def _build_struts(spec, dome):

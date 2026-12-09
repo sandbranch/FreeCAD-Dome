@@ -38,7 +38,8 @@ _BASE = dict(Frequency=3, BaseRing=5, WallExtension=0, WallHeight=0, WallMode="t
              Cupola=False, Loft=False, Stair=False, Roof=False, Insulation=False, Foundation=True,
              DefaultGlazing=False)
 _HOUSE = dict(_BASE, WallMode="cylinder", WallHeight=2650, Extensions=[0], Cupola=True, Loft=True,
-              Stair=True, Roof=True, Insulation=True, DefaultGlazing=True, ExtensionStyle="leaning")
+              Stair=True, Roof=True, Insulation=True, DefaultGlazing=True, ExtensionStyle="leaning",
+              ExtensionSnap=True)
 
 PRESETS = {
     # The 3V 5/8 dome house on a 15-sided plan, after a modern example of the
@@ -177,6 +178,10 @@ class Dome:
             "The end wall stands this far back under the roof: a porch", 0)
         add("App::PropertyBool", "ExtensionOpenEnd", "Openings",
             "No end wall: a drive-in (carport) or a covered way", False)
+        add("App::PropertyBool", "ExtensionSnap", "Openings",
+            "Fit each wing to the lattice: on a floor hub, its walls along the struts to the eaves hubs, "
+            "so the opening is three whole triangles (sets width, wall height and lean, or the A-frame's "
+            "pitch)", False)
         enum("ExtensionStyle", "Openings", "Set the wing's shape: walls leaning in (as built on dome "
              "houses), a tall A-frame, or a plain gable", ["Custom"] + list(WING_STYLES), "Custom")
         add("App::PropertyBool", "ExtensionDoor", "Openings", "A door in the end of each wing", True)
@@ -325,7 +330,7 @@ def spec_of(obj):
                          width=v(obj.ExtensionWidth), projection=v(obj.ExtensionProjection),
                          wall_height=v(obj.ExtensionWallHeight), pitch=v(obj.ExtensionPitch),
                          lean=v(obj.ExtensionLean), inset=v(obj.ExtensionInset),
-                         open_end=bool(obj.ExtensionOpenEnd),
+                         open_end=bool(obj.ExtensionOpenEnd), snap=bool(obj.ExtensionSnap),
                          door=bool(obj.ExtensionDoor), windows=bool(obj.ExtensionWindows),
                          passages=passages_of(obj) if "PassageAzimuths" in obj.PropertiesList else []),
         foundation=FoundationParams(enabled=bool(obj.Foundation), thickness=v(obj.FoundationThickness)),
