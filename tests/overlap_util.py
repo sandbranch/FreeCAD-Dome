@@ -10,9 +10,11 @@ def allowed(ta, tb):
         if a and b and a[0] in ("tube", "strap") and b[0] in ("tube", "strap") and a[1] == b[1] \
                 and (a[0] == "strap" or b[0] == "strap"):
             return True      # one weldment: tube and straps of a hub, fused in FreeCAD
+        if a and b and a[0] in ("tube", "arm") and b[0] == "arm" and b[1] == a[1]:
+            return True      # one weldment: a panel hub's tube and its arms, fused in FreeCAD
         if a and b and a[0] == "bolt shank" and isinstance(a[1], tuple) and isinstance(a[1][1], tuple):
             v, e = a[1]                  # strap tube: through its own strut and straps
-            if b == ("strut", e) or (b[0] == "strap" and b[1:3] == (v, e)):
+            if b == ("strut", e) or (b[0] in ("strap", "channel") and b[1:3] == (v, e)):
                 return True
         if a and b and a[0] == "bolt shank":
             if b[0] == "board" and b[2] == a[1]:
@@ -33,6 +35,25 @@ def allowed(ta, tb):
             return True      # pieces of one printed hub, fused in FreeCAD
         if a and b and a[0] == "strut" and b[0] in ("sleeve", "core") and b[1] in a[1]:
             return True
+        # Ball hubs (test_ballhub checks each of these is inside its cavity or hole):
+        if a and b and a[0] == "hub" and b[0] == "hub" and a[1] == b[1]:
+            return True      # core and arms of one moulded hub, fused in FreeCAD
+        if a and b and a[0] == "ball" and b[0] == "ball" and a[1:3] == b[1:3]:
+            return True      # ball, neck and flange of one connector
+        if a and b and a[0] == "ball" and a[3] in ("ball", "neck") and b[0] == "hub" and b[1] == a[1]:
+            return True      # in its socket and mouth, cut in FreeCAD
+        if a and b and a[0] == "wood screw" and (b == ("strut", a[2]) or (b[0] == "ball" and b[1:3] == a[1:3])
+                                                 or (b[0] == "hub" and b[1] == a[1])):
+            return True      # from inside its ball (so in the hub's mouth) into its stick
+        if a and b and a[0] == "hub screw" and b[0] in ("hub", "locking plate", "wing nut") and b[1] == a[1]:
+            return True
+        # Sleeve hub (test_sleevehub checks tongues and pins lie in the bore and openings):
+        if a and b and a[0] in ("channel", "tongue") and b[0] in ("channel", "tongue") and a[1:3] == b[1:3]:
+            return True      # one bent channel with its tongues
+        if a and b and a[0] == "pin" and b[0] == "tongue" and b[1:3] == a[1:3]:
+            return True      # the pin through its own tongue loops
+        if a and b and a[0] == "tube" and b[0] in ("tongue", "pin") and b[1] == a[1]:
+            return True      # inside the sleeve's bore and openings, cut in FreeCAD
     return False
 
 

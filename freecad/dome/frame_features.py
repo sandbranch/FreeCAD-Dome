@@ -16,7 +16,9 @@ from .geometry import poly_solid
 _CACHE = OrderedDict()
 
 CONNECTOR_DOC = ("Struts: strap tube (boards on edge between paired straps welded to a tube, "
-                 "two bolts each; Timberline, US4491437) or printed (struts in printed sockets). "
+                 "two bolts each; Timberline, US4491437), star plates, printed (struts in printed sockets) "
+                 "ball hubs (sticks on ball connectors in moulded sockets; the Hubs product, UK) "
+                 "or sleeve hub (bolted U-channels locked into a sleeve by tongues and pins; US4262461, expired). "
                  "Panels: tube hubs, hub plates or bolted panels")
 
 PRESETS = {
@@ -39,6 +41,15 @@ PRESETS = {
                                                                Diameter=3000, Frequency=2, BaseRing=3,
                                                                Section="rect", MemberWidth=34,
                                                                MemberDepth=34, SocketDepth=45),
+    "2V hemisphere, 4 m, 32 x 32 sticks on ball hubs (Hubs, UK)": dict(
+        System="struts", Connector="ball hubs", Diameter=4000, Frequency=2, BaseRing=3,
+        Section="rect", MemberWidth=32, MemberDepth=32),
+    "3V 5/8, 6 m, 45 x 95 on VikingDome STAR Classic": dict(
+        System="struts", Connector="star plates", Diameter=6000, Frequency=3, BaseRing=5,
+        Section="rect", MemberWidth=45, MemberDepth=95, StarProduct="VikingDome STAR Classic"),
+    "3V 5/8, 8 m, 2x8 on sleeve hubs (US4262461)": dict(
+        System="struts", Connector="sleeve hub", Diameter=8000, Frequency=3, BaseRing=5,
+        Section="rect", MemberWidth=38, MemberDepth=184),
     "3V 5/8, 5 m, 70 x 70 on star plates": dict(System="struts", Connector="star plates",
                                                  Diameter=5000, Frequency=3, BaseRing=5,
                                                  Section="rect", MemberWidth=70, MemberDepth=70),
@@ -139,8 +150,12 @@ class DomeFrame:
         add("App::PropertyLength", "StarThickness", "Star plates", "Steel star thickness", 3)
         add("App::PropertyLength", "StarArm", "Star plates", "Arm length past the strut end", 200)
         add("App::PropertyLength", "StarGap", "Star plates", "Least gap between strut ends at a node", 10)
-        enum("StarLayers", "Star plates", "A star on the outer face only, or on both faces",
-             ("outer", "both"), "both")
+        enum("StarLayers", "Star plates", "A star on the outer face, the inner face, or both",
+             ("outer", "inner", "both"), "both")
+        enum("StarProduct", "Star plates",
+             "Our own star plate, or a VikingDome STAR strength: its published screw pattern, screws "
+             "(Classic) and limits; plate sizes the maker does not publish stay ours",
+             ["own"] + list(F.STAR_PRODUCTS), "own")
         add("App::PropertyLength", "StarScrew", "Star plates", "Screw diameter", 6)
         add("App::PropertyLength", "StarScrewLength", "Star plates", "", 60)
         add("App::PropertyLength", "SocketDepth", "Printed", "Member length inside each socket", 50)
@@ -175,6 +190,14 @@ class DomeFrame:
 
     def onDocumentRestored(self, obj):
         self.setup(obj)
+        # Documents saved before newer choices existed: widen their lists.
+        for name, want in (("StarLayers", ("outer", "inner", "both")),
+                           ("Connector", F.STRUT_CONNECTORS if str(obj.System) == "struts" else F.PANEL_CONNECTORS)):
+            have = list(obj.getEnumerationsOfProperty(name))
+            if have != list(want):
+                cur = str(getattr(obj, name))
+                setattr(obj, name, list(want))
+                setattr(obj, name, cur if cur in want else want[0])
 
     def onChanged(self, obj, prop):
         if _restoring(obj) or "Warnings" not in obj.PropertiesList:
@@ -189,6 +212,8 @@ class DomeFrame:
                 obj.Pattern = "triangles"
             if "Subdivision" not in vals:
                 obj.Subdivision = "I"
+            if "StarProduct" not in vals:
+                obj.StarProduct = "own"
             for k, v in vals.items():
                 if k != "System":
                     setattr(obj, k, v)
@@ -238,6 +263,7 @@ def spec_of(obj):
                                 bolt_spacing=v(obj.BoltSpacing)),
         star=F.StarParams(thickness=v(obj.StarThickness), arm=v(obj.StarArm), gap=v(obj.StarGap),
                           layers=str(obj.StarLayers), screw=v(obj.StarScrew),
+                          product=str(getattr(obj, "StarProduct", "own")),
                           screw_length=v(obj.StarScrewLength)),
         printed=F.PrintedParams(socket=v(obj.SocketDepth), wall=v(obj.PrintWall),
                                 clearance=v(obj.PrintClearance), screw=v(obj.ScrewHole)),
@@ -286,24 +312,33 @@ def solids_of(fw, holes=True):
                     continue
             out.append(s)
         shapes[kind] = out
-    if fw.sockets or fw.spec.connector in ("strap tube", "star plates"):
-        # One piece per hub: a printed hub's core and sleeves, socketed; or a
-        # tube and its straps, welded, then drilled for the strut bolts.
+    if fw.sockets or fw.spec.connector in ("strap tube", "star plates", "tube hubs"):
+        # One piece per hub: a printed hub's core and sleeves, socketed; a
+        # moulded ball hub with its sockets; or a tube and its straps or arms,
+        # welded, then drilled for the bolts. A ball connector is a piece of
+        # its own (ball, neck and flange).
         pieces = {}
         for q in fw.parts["Connectors"]:
-            pieces.setdefault(q.tag[1], []).append(q)
+            if q.tag[0] == "ball":
+                key = ("ball", q.tag[1], q.tag[2])
+            elif q.tag[0] in ("channel", "tongue"):
+                key = ("channel", q.tag[1], q.tag[2])     # a sleeve hub's bent channel with its tongues
+            else:
+                key = q.tag[1]
+            pieces.setdefault(key, []).append(q)
         out = []
         fw.hub_solids = {}
-        for v, qs in sorted(pieces.items()):
+        for v, qs in sorted(pieces.items(), key=lambda t: str(t[0])):
             ss = [poly_solid(q) for q in qs]
             s = ss[0].fuse(ss[1:]) if len(ss) > 1 else ss[0]
             s = s.removeSplitter()
-            cav = [poly_solid(c) for c in fw.sockets.get(v, [])]
+            cav = [] if isinstance(v, tuple) else [poly_solid(c) for c in fw.sockets.get(v, [])]
             shanks = {id(h): h for q in qs for h in drills.get(q.tag, [])}
             cav += [poly_solid(h) for h in shanks.values()]
             if cav:
                 s = s.cut(Part.makeCompound(cav))
-            fw.hub_solids[v] = s
+            if not isinstance(v, tuple):
+                fw.hub_solids[v] = s
             out.extend(s.Solids)
         shapes["Connectors"] = out
     return shapes

@@ -525,7 +525,20 @@ class Panels:
             if mit is not None:
                 planes.append(mit)
         if cut:
-            planes += [self.cutback(v, e) for v in e]
+            for v in e:
+                # Where the panel's other board's arm needs this corner to
+                # reach its tube, this board stops short of the arm: the same
+                # straight end cut (still a mitre saw cut), further out.
+                extra = 0.0
+                e2 = [x for x in self.face_edges(f) if v in x and x != e][0]
+                if self.owner(e2) == f and self.arm_blocked(v, e2):
+                    arm = self.arm(v, e2)
+                    hit = convex(planes + [self.cutback(v, e)] + arm.planes) if arm is not None else None
+                    if hit is not None:
+                        w, p = self.along(v, e), self.dome.verts[v]
+                        reach = max(V.dot(w, V.sub(x, p)) for x in hit.verts)
+                        extra = max(0.0, reach - self.board_end(v, e)) + 0.5
+                planes.append(self.cutback(v, e, extra))
         return convex(planes, tag=("board", f, e))
 
     def thin_edge(self, f, e):
@@ -614,17 +627,15 @@ class Panels:
         """The panel whose bay holds an edge's arm, bolt heads and so on."""
         return self.dome.edge_faces[e][0]
 
-    def arm(self, v, e):
-        """The flat arm welded to the tube at hub v for edge e: against the back
-        face of the owner panel's board, from the tube to ``arm_length`` past
-        the board end, clear of the glass layer."""
+    def _arm_planes(self, v, e):
+        """The arm's planes, and the two that keep it clear of the panel's
+        other board at this hub (the mitred corner)."""
         d, fp = self.dome, self.fp
         f = self.owner(e)
         out = self.outer[f]
         w = self.along(v, e)
         p = d.verts[v]
         r0 = self.tube_radius()
-        c = r0 + fp.tube_gap
         planes = [Plane(out.n, out.d - fp.arm_clear), out.flipped(fp.depth),
                   self.back(f, e).flipped(), self.back(f, e, fp.arm_thickness),
                   Plane(V.mul(w, -1), -(V.dot(w, p) + r0)),
@@ -634,14 +645,58 @@ class Panels:
         ue = V.unit(V.sub(d.verts[o], p))
         mid = V.mul(V.add(p, d.verts[o]), 0.5)
         planes.append(Plane(ue, V.dot(ue, mid) - 2.0))
-        # Clear of the panel's other board at this hub, and of its arm.
         e2 = [x for x in self.face_edges(f) if v in x and x != e][0]
-        planes.append(self.back(f, e2).flipped())
+        clear = [self.back(f, e2).flipped()]
         b1, b2 = self.back(f, e), self.back(f, e2)
         nn = V.sub(b1.n, b2.n)
         ln = V.length(nn)
         if ln > 1e-9:
-            planes.append(Plane(V.mul(nn, 1 / ln), (b1.d - b2.d) / ln))
+            clear.append(Plane(V.mul(nn, 1 / ln), (b1.d - b2.d) / ln))
+        return planes, clear
+
+    def arm_blocked(self, v, e):
+        """True where the panel's other board, mitred in a sharp corner, stands
+        between the arm and the tube. That board's end cut then moves out past
+        the arm (`_board_planes_poly`) and the arm runs on to the tube."""
+        if not self.tubes or len(self.dome.edge_faces[e]) != 2:
+            return False         # no arm on a floor edge
+        key = (v, e)
+        cache = self.__dict__.setdefault("_blocked", {})
+        if key not in cache:
+            planes, clear = self._arm_planes(v, e)
+            q = convex(planes + clear)
+            w, p = self.along(v, e), self.dome.verts[v]
+            cache[key] = q is not None and \
+                min(V.dot(V.sub(x, p), w) for x in q.verts) > self.tube_radius() + 1e-6
+        return cache[key]
+
+    def arm(self, v, e):
+        """The flat arm welded to the tube at hub v for edge e: against the back
+        face of the owner panel's board, from the tube to ``arm_length`` past
+        the board end, clear of the glass layer. Tube and arms are one
+        weldment (fused in FreeCAD)."""
+        d = self.dome
+        planes, clear = self._arm_planes(v, e)
+        if not self.arm_blocked(v, e):
+            planes += clear
+        first = convex(planes, tag=("arm", v, e))
+        if first is None:
+            return None
+        # The arm stands beside the edge line (against the board), where the
+        # round tube's wall is nearer the axis than its circumradius: bring
+        # its inner end in to the wall at its widest side offset, so the arm
+        # is welded along its whole end (it stopped short by up to ~25 mm).
+        w, p, r0 = self.along(v, e), d.verts[v], self.tube_radius()
+        a = self.hub_axis(v)
+        side = V.unit(V.cross(a, w))
+        near = min(V.dot(V.sub(q, p), w) for q in first.verts)
+        ends = [q for q in first.verts if V.dot(V.sub(q, p), w) < near + 1e-6]
+        s_max = max(abs(V.dot(V.sub(q, p), side)) for q in ends)
+        r_in = r0 * math.cos(math.pi / 24)
+        if near > r0 + 1e-6 or s_max >= r_in:
+            return first
+        root = math.sqrt(r_in * r_in - s_max * s_max) - 1.0
+        planes[4] = Plane(V.mul(w, -1), -(V.dot(w, p) + root))
         return convex(planes, tag=("arm", v, e))
 
     def _arm_reach(self, v, e):

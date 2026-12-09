@@ -78,6 +78,11 @@ class WingParams:
     door_width: float = 900.0
     door_height: float = 2050.0
     door_leaf: float = 40.0
+    # Passages to other domes: (azimuth in degrees, reach), the reach being
+    # the distance from this dome's axis to the plane where it meets the
+    # other dome's half (written by the Link domes command). Open at that
+    # end, no door; same profile as the wings.
+    passages: list = field(default_factory=list)
     windows: bool = True          # one in each side wall
     window_width: float = 900.0
     window_height: float = 1100.0
@@ -250,8 +255,9 @@ def loft_parts(dome, inner, lp, clear=10.0):
         for j in range(len(sec2)):
             p, q = sec2[j], sec2[(j + 1) % len(sec2)]
             poly = clip(poly, q[1] - p[1], p[0] - q[0], (q[1] - p[1]) * p[0] + (p[0] - q[0]) * p[1])
+        poly = _dedupe(poly)
         if len(poly) >= 3:
-            parts.append(prism(_dedupe(poly), z_beam_top, z_top, tag=("deck", i)))
+            parts.append(prism(poly, z_beam_top, z_top, tag=("deck", i)))
     return parts
 
 
@@ -313,6 +319,18 @@ def _dedupe(poly):
             out.append(p)
     if len(out) > 1 and math.dist(out[0], out[-1]) < 1e-6:
         out.pop()
+    # Drop corners on a straight line (a clip can land on a straight edge):
+    # a prism takes each face's normal from its first three corners.
+    changed = True
+    while changed and len(out) >= 3:
+        changed = False
+        for i in range(len(out)):
+            a, b, c = out[i - 1], out[i], out[(i + 1) % len(out)]
+            cr = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+            if abs(cr) < 1e-6 * max(math.dist(a, c), 1.0):
+                out.pop(i)
+                changed = True
+                break
     return out
 
 
@@ -377,25 +395,79 @@ def foundation_parts(dome, fdp):
 
 # ---------------------------------------------------------------- wings
 
-def wing_frames(dome, wp):
-    """Per wing: (azimuth, start radius, end radius). The wing runs from well
-    inside the dome (the overlap is cut away later) to ``projection`` past
-    the floor outline in its direction."""
-    out = []
+def is_passage(k):
+    """Frame key of a passage half (wings are keyed 0 to 4)."""
+    return isinstance(k, str) and k.startswith("p")
+
+
+def floor_edge(dome, a):
+    """Distance from the dome's axis to its floor outline at azimuth a (radians)."""
+    u = (math.cos(a), math.sin(a))
     poly = dome.floor_polygon
+    r_edge = math.inf
+    for i in range(len(poly)):
+        p, q = poly[i], poly[(i + 1) % len(poly)]
+        nrm = (q[1] - p[1], p[0] - q[0])
+        nu = nrm[0] * u[0] + nrm[1] * u[1]
+        if nu > 1e-12:
+            r_edge = min(r_edge, (nrm[0] * p[0] + nrm[1] * p[1]) / nu)
+    return r_edge
+
+
+def _apart(dome, wp, a1, a2):
+    """Two openings (wings or passages) at azimuths a1, a2 (radians) stay
+    apart where they leave the dome: at the floor outline their axes are at
+    least the width (walls included) and 100 mm apart."""
+    d = abs((a1 - a2 + math.pi) % (2 * math.pi) - math.pi)
+    if d >= math.pi / 2:
+        return True
+    r = min(floor_edge(dome, a1), floor_edge(dome, a2))
+    return r * math.sin(d) >= wp.width + 100.0
+
+
+def _passage_kept(dome, wp):
+    """Per passage: None if it is built, else why not."""
+    wings = [math.radians(wp.azimuth + 72.0 * k) for k in sorted(set(int(p) for p in wp.positions
+                                                                     if 0 <= int(p) <= 4))]
+    kept, why = [], []
+    for i, (az, reach) in enumerate(wp.passages):
+        a = math.radians(az)
+        if reach <= floor_edge(dome, a) + wp.wall:
+            why.append(f"passage {i} (azimuth {az:.1f} degrees) ends inside the dome's own outline: "
+                       "the domes are too close or overlap; left out")
+        elif not all(_apart(dome, wp, a, b) for b in wings):
+            why.append(f"passage {i} (azimuth {az:.1f} degrees) runs into a wing: turn the wings "
+                       "(ExtensionAzimuth) or the dome (Placement); left out")
+        elif not all(_apart(dome, wp, a, b) for b in kept):
+            why.append(f"passage {i} (azimuth {az:.1f} degrees) runs into another passage: the two "
+                       "domes it leads to are in nearly the same direction; left out")
+        else:
+            kept.append(a)
+            why.append(None)
+    return why
+
+
+def wing_frames(dome, wp):
+    """Per wing: (azimuth, start radius, end radius, key). The wing runs from
+    well inside the dome (the overlap is cut away later) to ``projection``
+    past the floor outline in its direction; a passage half (key "p0",
+    "p1", ...) runs to its reach. Passages that would end inside the floor
+    outline or run into a wing or another passage are left out
+    (`passage_problems` says which)."""
+    out = []
     for k in sorted(set(int(p) for p in wp.positions if 0 <= int(p) <= 4)):
         a = math.radians(wp.azimuth + 72.0 * k)
-        u = (math.cos(a), math.sin(a), 0.0)
-        # Floor outline radius in this direction.
-        r_edge = math.inf
-        for i in range(len(poly)):
-            p, q = poly[i], poly[(i + 1) % len(poly)]
-            nrm = (q[1] - p[1], p[0] - q[0])
-            nu = nrm[0] * u[0] + nrm[1] * u[1]
-            if nu > 1e-12:
-                r_edge = min(r_edge, (nrm[0] * p[0] + nrm[1] * p[1]) / nu)
+        r_edge = floor_edge(dome, a)
         out.append((a, 0.45 * r_edge, r_edge + wp.projection, k))
+    for i, ((az, reach), why) in enumerate(zip(wp.passages, _passage_kept(dome, wp))):
+        if why is None:
+            a = math.radians(az)
+            out.append((a, 0.45 * floor_edge(dome, a), reach, f"p{i}"))
     return out
+
+
+def passage_problems(dome, wp):
+    return [w for w in _passage_kept(dome, wp) if w]
 
 
 def wing_profile(wp, inner=False):

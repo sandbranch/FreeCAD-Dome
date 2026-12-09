@@ -1,5 +1,6 @@
 """GUI commands."""
 
+import math
 import os
 
 import FreeCAD as App
@@ -189,7 +190,48 @@ class CheckStructureCommand:
         App.Console.PrintMessage(S.report(ck, ls) + "\n")
 
 
+class LinkDomesCommand:
+    def GetResources(self):
+        return {"Pixmap": ICON, "MenuText": "Link domes",
+                "ToolTip": "Two dome houses selected: join them with a passage, half from each, meeting "
+                "halfway between them. Nothing selected: update every passage after domes were moved. "
+                "To remove a passage, clear its entries in the domes' Passages properties."}
+
+    def IsActive(self):
+        return App.ActiveDocument is not None
+
+    def Activated(self):
+        sel = [o for o in Gui.Selection.getSelection() if features.is_type(o, features.Dome)]
+        doc = App.ActiveDocument
+        pairs = []
+        if len(sel) == 2:
+            pairs = [(sel[0], sel[1])]
+        elif not sel:
+            seen = set()
+            for o in doc.Objects:
+                if features.is_type(o, features.Dome) and "PassageTo" in o.PropertiesList:
+                    for n in o.PassageTo:
+                        other = doc.getObject(n)
+                        key = tuple(sorted((o.Name, n)))
+                        if other is not None and key not in seen:
+                            seen.add(key)
+                            pairs.append((o, other))
+        else:
+            App.Console.PrintWarning("Link domes: select two dome houses, or nothing to update all passages\n")
+            return
+        doc.openTransaction("Link domes")
+        try:
+            for a, b in pairs:
+                for w in features.link_domes(a, b):
+                    App.Console.PrintWarning(f"Link domes ({a.Label}, {b.Label}): {w}\n")
+        except ValueError as e:
+            App.Console.PrintError(f"Link domes: {e}\n")
+        doc.commitTransaction()
+        doc.recompute()
+
+
 Gui.addCommand("Dome_House", DomeHouseCommand())
+Gui.addCommand("Dome_Link", LinkDomesCommand())
 Gui.addCommand("Dome_CheckStructure", CheckStructureCommand())
 Gui.addCommand("Dome_New", NewDomeCommand())
 Gui.addCommand("Dome_Frame", FrameCommand())

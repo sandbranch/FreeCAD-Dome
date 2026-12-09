@@ -8,6 +8,8 @@ rebuild from the Dome's values through one cache, so a recompute builds the
 model once however many parts there are.
 """
 
+import math
+
 import FreeCAD as App
 import Part
 
@@ -100,6 +102,9 @@ class Dome:
         if not obj.getEnumerationsOfProperty("Preset"):
             obj.Preset = PRESET_NAMES
         add("App::PropertyLength", "Diameter", "Dome", "Sphere diameter", 8200)
+        add("App::PropertyLength", "PlanDiameter", "Dome",
+            "Size the dome by its floor plan, across the corners: setting it sets the sphere Diameter "
+            "for the other values as they stand (0: not used)", 0)
         add("App::PropertyInteger", "Frequency", "Dome", "Geodesic frequency (1 to 8; class II: 2, 4, 6, 8)", 3)
         enum("Polyhedron", "Dome", "The solid the sphere is subdivided from", POLYHEDRA, "icosahedron")
         enum("Subdivision", "Dome", "Class I (alternate) or class II (triacon)", CLASSES, "I")
@@ -169,6 +174,11 @@ class Dome:
         add("App::PropertyAngle", "ExtensionPitch", "Openings", "Gable roof pitch", 30)
         add("App::PropertyBool", "ExtensionDoor", "Openings", "A door in the end of each wing", True)
         add("App::PropertyBool", "ExtensionWindows", "Openings", "A window in each side wall of each wing", True)
+        add("App::PropertyFloatList", "PassageAzimuths", "Passages",
+            "Direction of each passage to another dome, degrees in this dome's frame (Link domes)")
+        add("App::PropertyFloatList", "PassageReaches", "Passages",
+            "From this dome's axis to where each passage meets the other dome's half, mm")
+        add("App::PropertyStringList", "PassageTo", "Passages", "The dome each passage leads to (its Name)")
 
         add("App::PropertyBool", "Cupola", "Cupola", "Lift the apex triangles on five vented walls", True)
         add("App::PropertyLength", "CupolaHeight", "Cupola", "How far the apex triangles are lifted", 600)
@@ -207,11 +217,13 @@ class Dome:
         self.setup(obj)
 
     def onChanged(self, obj, prop):
-        if _restoring(obj) or "FoundationThickness" not in obj.PropertiesList:
+        if _restoring(obj) or "PassageTo" not in obj.PropertiesList:
             return
         if prop == "Preset" and obj.Preset in PRESETS:
             for k, v in PRESETS[obj.Preset].items():
                 setattr(obj, k, v)
+        elif prop == "PlanDiameter" and float(obj.PlanDiameter.Value) > 0:
+            obj.Diameter = sphere_for(spec_of(obj).dome, float(obj.PlanDiameter.Value))
         elif prop == "Lumber" and obj.Lumber in LUMBER:
             t, d = LUMBER[obj.Lumber]
             obj.BoardThickness, obj.BoardDepth = t, d
@@ -244,6 +256,30 @@ class Dome:
         obj.Shape = shape
 
 
+def sphere_for(dp, plan):
+    """Sphere diameter giving a floor plan ``plan`` wide across its corners,
+    the other DomeParams as given (a few secant steps: with a cylinder wall
+    the plan is proportional to the radius, with a tangent extension not
+    quite)."""
+    import dataclasses
+
+    def width(r):
+        d = build_dome(dataclasses.replace(dp, radius=r))
+        return 2 * max((x * x + y * y) ** 0.5 for x, y in d.floor_polygon)
+    r = dp.radius
+    for _ in range(6):
+        w = width(r)
+        if abs(w - plan) < 0.01:
+            break
+        r *= plan / w
+    return round(2 * r, 1)
+
+
+def passages_of(obj):
+    az, re = list(obj.PassageAzimuths), list(obj.PassageReaches)
+    return [(float(a), float(r)) for a, r in zip(az, re)]
+
+
 def spec_of(obj):
     v = lambda q: float(q.Value) if hasattr(q, "Value") else float(q)  # noqa: E731
     glazed = list(obj.GlazedPanels)
@@ -267,7 +303,8 @@ def spec_of(obj):
         wings=WingParams(positions=list(obj.Extensions), azimuth=v(obj.ExtensionAzimuth),
                          width=v(obj.ExtensionWidth), projection=v(obj.ExtensionProjection),
                          wall_height=v(obj.ExtensionWallHeight), pitch=v(obj.ExtensionPitch),
-                         door=bool(obj.ExtensionDoor), windows=bool(obj.ExtensionWindows)),
+                         door=bool(obj.ExtensionDoor), windows=bool(obj.ExtensionWindows),
+                         passages=passages_of(obj) if "PassageAzimuths" in obj.PropertiesList else []),
         foundation=FoundationParams(enabled=bool(obj.Foundation), thickness=v(obj.FoundationThickness)),
         roof=RoofParams(enabled=bool(obj.Roof), cavity=v(obj.VentCavity), boards=v(obj.RoofBoards),
                         roofing=v(obj.Roofing)),
@@ -331,3 +368,38 @@ def make_dome(doc=None, preset="Dome house, 8.2 m", name="Dome"):
         viewproviders.attach(obj)
     doc.recompute()
     return obj
+
+
+def _place(o):
+    """(x, y, z, rotation about z in degrees) of a dome's floor centre."""
+    pl = o.Placement
+    ax, ang = pl.Rotation.Axis, math.degrees(pl.Rotation.Angle)
+    if abs(ang) > 1e-6 and abs(abs(ax.z) - 1) > 1e-6:
+        raise ValueError(f"{o.Label} is tilted: a passage needs both domes upright")
+    return (pl.Base.x, pl.Base.y, pl.Base.z, ang * (1 if ax.z >= 0 else -1))
+
+
+def link_domes(a, b):
+    """Write the two halves of a passage between domes a and b into both,
+    from their placements (replacing an earlier passage between them).
+    Returns the warnings."""
+    from . import cluster  # noqa: PLC0415
+    (aa, ra), (ab, rb), gap, warnings = cluster.link(spec_of(a).dome, _place(a),
+                                                     spec_of(b).dome, _place(b),
+                                                     wall=140.0)
+    for o, other, az, reach in ((a, b, aa, ra), (b, a, ab, rb)):
+        to, azs, res = list(o.PassageTo), list(o.PassageAzimuths), list(o.PassageReaches)
+        if other.Name in to:
+            i = to.index(other.Name)
+            azs[i], res[i] = az, reach
+        else:
+            to.append(other.Name)
+            azs.append(az)
+            res.append(reach)
+        o.PassageTo, o.PassageAzimuths, o.PassageReaches = to, azs, res
+    # One profile, so the halves meet flush.
+    for prop in ("ExtensionWidth", "ExtensionWallHeight", "ExtensionPitch"):
+        if getattr(b, prop) != getattr(a, prop):
+            setattr(b, prop, getattr(a, prop))
+            warnings.append(f"{b.Label}: {prop} set to {a.Label}'s so the passage halves match")
+    return warnings

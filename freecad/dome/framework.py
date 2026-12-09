@@ -33,9 +33,10 @@ from dataclasses import dataclass, field
 from . import vec as V
 from .framing import FrameParams, Panels, Plane, convex, prism_planes
 from .geodesic import DomeParams, build_dome
+from .ballhub import BallHub, BallHubParams
 
 SYSTEMS = ("struts", "panels")
-STRUT_CONNECTORS = ("strap tube", "star plates", "printed")
+STRUT_CONNECTORS = ("strap tube", "star plates", "printed", "ball hubs", "sleeve hub")
 PANEL_CONNECTORS = ("tube hubs", "hub plates", "bolted panels")
 CONNECTORS = STRUT_CONNECTORS + PANEL_CONNECTORS
 KINDS = ("Members", "Connectors", "Hardware")
@@ -61,6 +62,37 @@ class StrapTubeParams:
 
 
 @dataclass
+class SleeveParams:
+    """The sleeve hub of US4262461 (Johnson, Natural Spaces Domes; filed
+    1979, expired, so free to use): a steel sleeve on the hub axis with an
+    opening for each tongue; a U-channel bolted round each strut end, whose
+    base carries two looped tongues that go in through the openings; a
+    tapered pin dropped through each strut's tongue loops inside the sleeve
+    wedges the channel against the sleeve. The patent gives the form and no
+    sizes. These defaults are ours, except the 1/2 in bolts, which are the
+    maker's current Super-Lok sleeves' (its components page, 2026-12-09).
+    The maker's current hub is an extruded aluminium one with a slot round
+    it and one pin on the axis; that form is not published in enough detail
+    to model."""
+    tube_diameter: float = 141.3   # 5 in pipe
+    tube_wall: float = 6.6
+    tube_length: float = 130.0
+    channel_thickness: float = 4.8  # 3/16 in
+    channel_height: float = 120.0   # across the strut's depth
+    channel_reach: float = 230.0    # flanges past the strut end
+    gap: float = 8.0                # strut end to the channel base, and clear of the next channel
+    tongue_width: float = 22.0
+    tongue_height: float = 22.0
+    pin: float = 12.0               # the pin's mean size; it is tapered
+    bolt_diameter: float = 12.7     # 1/2 in (the maker's)
+    bolt_first: float = 55.0
+    bolt_spacing: float = 120.0
+    head: float = 8.0
+    nut: float = 11.0
+    washer: float = 32.0
+
+
+@dataclass
 class StarParams:
     """Flat steel stars on the struts' faces (VikingDome STAR type): one arm
     per strut, two screws per arm, struts cut square with a gap at the node.
@@ -75,6 +107,25 @@ class StarParams:
     screw_length: float = 60.0
     screw_first: float = 40.0      # strut end to the first screw
     screw_spacing: float = 90.0
+    per_arm: int = 2               # screws per arm and layer
+    pattern: str = "in line"       # "in line" or "staggered" (two rows across the face)
+    product: str = "own"           # or a key of STAR_PRODUCTS
+
+
+# VikingDome STAR (Vilnius): what the maker publishes (docs/connector-catalogue.md,
+# section 1; kit pages and product JSON read 2026-12-09, the STAR page's outline
+# drawings in an archive copy of 2025-12-14). Plate thickness, arm length and
+# width, hole sizes and bend angles are not published: those stay ours.
+STAR_PRODUCTS = {
+    "VikingDome STAR Hobby": dict(per_arm=2, pattern="in line", layers="inner",
+                                  min_section=(20.0, 20.0), max_diameter=6000.0),
+    "VikingDome STAR Classic": dict(per_arm=2, pattern="in line", layers="inner", screw=5.5, screw_length=40.0,
+                                    min_section=(45.0, 45.0), max_diameter=12000.0),
+    "VikingDome STAR Pro": dict(per_arm=5, pattern="staggered", layers="inner",
+                                screw_spacing=70.0,          # ours: five fit on the arm
+
+                                min_section=(45.0, 60.0), max_diameter=30000.0),
+}
 
 
 @dataclass
@@ -97,13 +148,15 @@ class Spec:
     strap: StrapTubeParams = field(default_factory=StrapTubeParams)
     star: StarParams = field(default_factory=StarParams)
     printed: PrintedParams = field(default_factory=PrintedParams)
+    ballhub: BallHubParams = field(default_factory=BallHubParams)
+    sleeve: SleeveParams = field(default_factory=SleeveParams)
     frame: FrameParams = field(default_factory=FrameParams)   # panels: the rest of the panel values
 
     def key(self):
         def flat(o):
             return tuple((k, tuple(v) if isinstance(v, list) else v) for k, v in sorted(vars(o).items()))
         return (flat(self.dome), self.system, self.connector, self.section, self.width, self.depth,
-                flat(self.strap), flat(self.printed), flat(self.frame))
+                flat(self.strap), flat(self.printed), flat(self.frame), flat(self.star), flat(self.ballhub), flat(self.sleeve))
 
 
 @dataclass
@@ -115,7 +168,9 @@ class Framework:
     drills: list = field(default_factory=list)    # (shank Poly, [tags it passes through])
     sockets: dict = field(default_factory=dict)   # printed: v -> [cavity Poly]
     setbacks: dict = field(default_factory=dict)  # (v, e) -> hub point to strut end, mm
+    lengths: dict = field(default_factory=dict)   # e -> cut length, where it is not chord less setbacks
     panels: object = None
+    hub: object = None
 
     @property
     def connector(self):
@@ -333,6 +388,117 @@ class StrapTube:
                 f"their tubes are made larger, up to {dmax:.0f} mm (or set TubeDiameter to that)")
 
 
+# ------------------------------------------------------------ sleeve hub
+
+class SleeveHub(StrapTube):
+    """US4262461: the strap tube's geometry (strut ends square and clear of
+    the tube and of the neighbouring channels, two bolts through the
+    flanges), with a loose bolted U-channel in place of welded straps, and
+    the channel locked to the sleeve by tongues and a pin."""
+
+    def __init__(self, dome, spec):
+        q = spec.sleeve
+        sp = StrapTubeParams(tube_diameter=q.tube_diameter, tube_wall=q.tube_wall, tube_length=q.tube_length,
+                             strap_thickness=q.channel_thickness, strap_width=q.channel_height,
+                             strap_reach=q.channel_reach, gap=q.gap + q.channel_thickness,
+                             bolt_diameter=q.bolt_diameter, bolt_first=q.bolt_first,
+                             bolt_spacing=q.bolt_spacing, head=q.head, nut=q.nut, washer=q.washer)
+        import dataclasses
+        super().__init__(dome, dataclasses.replace(spec, strap=sp))
+        self.q = q
+
+    def bore(self, v):
+        d, p = self.d, self.d.verts[v]
+        a = hub_axis(d, v)
+        r_in = self.tube_radius(v) * math.cos(math.pi / 24) - self.q.tube_wall
+        h = self.p.tube_length / 2 + 1.0
+        return convex(prism_planes(p, a, r_in, 24) + [Plane(a, V.dot(a, p) + h),
+                                                     Plane(V.mul(a, -1), -V.dot(a, p) + h)],
+                      tag=("bore", v)), r_in
+
+    def _end(self, v, e):
+        d, p = self.d, self.d.verts[v]
+        u = leaving(d, v, e)
+        _, _, _, k1, k2 = strut_frame(d, e)
+        return p, u, k1, k2, radial_out(d, v, e), self.setback(v, e)
+
+    def straps(self, v, e):
+        """The U-channel: two flanges on the strut's faces and the base across
+        its end, between the strut and the sleeve (one bent plate; its three
+        pieces are fused in FreeCAD)."""
+        p, u, k1, k2, rr, s = self._end(v, e)
+        w2, t = self.s.width / 2, self.q.channel_thickness
+        hh = self.q.channel_height / 2
+        rows = [Plane(k2, V.dot(k2, p) + hh), Plane(V.mul(k2, -1), -V.dot(k2, p) + hh)]
+        out = []
+        for side, sg in (("+", 1), ("-", -1)):
+            n = V.mul(k1, sg)
+            pl = [Plane(V.mul(n, -1), -(V.dot(n, p) + w2)), Plane(n, V.dot(n, p) + w2 + t),
+                  Plane(V.mul(u, -1), -(V.dot(u, p) + s - t)),
+                  Plane(u, V.dot(u, p) + s + self.reach(v, e))] + rows
+            out.append(convex(pl, tag=("channel", v, e, side)))
+        base = [Plane(k1, V.dot(k1, p) + w2 + t), Plane(V.mul(k1, -1), -V.dot(k1, p) + w2 + t),
+                Plane(V.mul(u, -1), -(V.dot(u, p) + s - t)), Plane(u, V.dot(u, p) + s)] + rows
+        out.append(convex(base, tag=("channel", v, e, "base")))
+        return [q for q in out if q is not None]
+
+    def _tongue_rows(self, v):
+        a = hub_axis(self.d, v)
+        z = self.p.tube_length / 4
+        return a, (z, -z)
+
+    def tongues(self, v, e):
+        """Two tongues from the channel base, radially in through the sleeve
+        wall to the pin inside it."""
+        p, u, k1, k2, rr, s = self._end(v, e)
+        a, zs = self._tongue_rows(v)
+        bore, r_in = self.bore(v)
+        q, t = self.q, self.q.channel_thickness
+        side = V.unit(V.cross(a, rr))
+        out = []
+        for i, z in enumerate(zs):
+            c = V.add(p, V.mul(a, z))
+            pl = [Plane(a, V.dot(a, c) + q.tongue_height / 2), Plane(V.mul(a, -1), -V.dot(a, c) + q.tongue_height / 2),
+                  Plane(side, V.dot(side, c) + q.tongue_width / 2),
+                  Plane(V.mul(side, -1), -V.dot(side, c) + q.tongue_width / 2),
+                  Plane(V.mul(rr, -1), -(V.dot(rr, c) + r_in - q.pin - 3.0)),
+                  Plane(u, V.dot(u, p) + s - t + 1.0)]          # into the channel base
+            out.append(convex(pl, tag=("tongue", v, e, i)))
+        return [x for x in out if x is not None]
+
+    def openings(self, v, e):
+        """The sleeve's openings for this strut's tongues (cut in FreeCAD)."""
+        p, u, k1, k2, rr, s = self._end(v, e)
+        a, zs = self._tongue_rows(v)
+        q = self.q
+        side = V.unit(V.cross(a, rr))
+        r_out = self.tube_radius(v) + 1.0
+        out = []
+        for i, z in enumerate(zs):
+            c = V.add(p, V.mul(a, z))
+            hw, hh = q.tongue_width / 2 + 1.0, q.tongue_height / 2 + 1.0
+            pl = [Plane(a, V.dot(a, c) + hh), Plane(V.mul(a, -1), -V.dot(a, c) + hh),
+                  Plane(side, V.dot(side, c) + hw), Plane(V.mul(side, -1), -V.dot(side, c) + hw),
+                  Plane(V.mul(rr, -1), -(V.dot(rr, c) + r_out * 0.5)), Plane(rr, V.dot(rr, c) + r_out + 2.0)]
+            out.append(convex(pl, tag=("opening", v, e, i)))
+        return [x for x in out if x is not None]
+
+    def pin(self, v, e):
+        """The pin through this strut's tongue loops, just inside the sleeve
+        wall, along the hub axis, standing proud above the sleeve."""
+        p, u, k1, k2, rr, s = self._end(v, e)
+        a = hub_axis(self.d, v)
+        _, r_in = self.bore(v)
+        q = self.q
+        side = V.unit(V.cross(a, rr))
+        c = V.add(p, V.mul(rr, r_in - q.pin / 2 - 1.5))
+        h = self.p.tube_length / 2
+        pl = [Plane(rr, V.dot(rr, c) + q.pin / 2), Plane(V.mul(rr, -1), -V.dot(rr, c) + q.pin / 2),
+              Plane(side, V.dot(side, c) + q.pin / 2), Plane(V.mul(side, -1), -V.dot(side, c) + q.pin / 2),
+              Plane(a, V.dot(a, p) + h + 25.0), Plane(V.mul(a, -1), -V.dot(a, p) + h + 5.0)]
+        return convex(pl, tag=("pin", v, e))
+
+
 # ------------------------------------------------------------ star plates
 
 class StarPlate:
@@ -345,7 +511,12 @@ class StarPlate:
     FreeCAD fuses a hub's pieces into one plate per layer."""
 
     def __init__(self, dome, spec):
+        import dataclasses
         self.d, self.s, self.p = dome, spec, spec.star
+        self.product = STAR_PRODUCTS.get(spec.star.product)
+        if self.product:
+            own = {k: v for k, v in self.product.items() if k in vars(spec.star)}
+            self.p = dataclasses.replace(spec.star, **own)
         self.warnings = []
         self._setback = {}
         self._need = {}
@@ -383,11 +554,13 @@ class StarPlate:
 
     def screw_positions(self, v, e, lay):
         P = self.p
-        stagger = 0.0 if lay == 1 else P.screw_spacing / 2    # inner screws miss the outer ones
-        xs = [P.screw_first + stagger + i * P.screw_spacing for i in range(2)]
+        first = lay == self.layers()[0]
+        stagger = 0.0 if first else P.screw_spacing / 2    # inner screws miss the outer ones
+        step = P.screw_spacing / 2 if P.pattern == "staggered" else P.screw_spacing
+        xs = [P.screw_first + stagger + i * step for i in range(P.per_arm)]
         a = self.arm(v, e)
         xs = [x for x in xs if x + P.screw <= a]
-        if lay == 1:
+        if first:
             if not xs:
                 # A short arm: one screw, in its middle (or nearer the hub
                 # when an inner star needs the room beside it).
@@ -395,7 +568,7 @@ class StarPlate:
         else:
             # The inner screws stay 2.5 screws from every outer one, so the
             # two never meet inside the strut; none where there is no room.
-            outer = self.screw_positions(v, e, 1)
+            outer = self.screw_positions(v, e, self.layers()[0])
             ok = lambda x: P.screw / 2 <= x <= a - P.screw / 2 and all(abs(x - o) >= 2.5 * P.screw for o in outer)
             xs = [x for x in xs if ok(x)]
             if not xs:
@@ -414,7 +587,7 @@ class StarPlate:
                                                    V.dot(radial_out(d, v, e), e1)))
 
     def layers(self):
-        return (1, -1) if self.p.layers == "both" else (1,)
+        return {"both": (1, -1), "inner": (-1,)}.get(self.p.layers, (1,))
 
     def pieces(self, v):
         """The star's pieces at v: per strut and layer, a wedge round the axis
@@ -458,7 +631,7 @@ class StarPlate:
         """Two screws per arm and layer, square to the face, into the strut."""
         d, p = self.d, self.d.verts[v]
         u = leaving(d, v, e)
-        _, _, _, _, k2 = strut_frame(d, e)
+        _, _, _, k1, k2 = strut_frame(d, e)
         s = self.setback(v, e)
         P = self.p
         out = []
@@ -466,6 +639,8 @@ class StarPlate:
             n = V.mul(k2, lay)
             for i, x in enumerate(self.screw_positions(v, e, lay)):
                 c = V.add(p, V.mul(u, s + x))
+                if P.pattern == "staggered":     # two rows across the face
+                    c = V.add(c, V.mul(k1, (1 if i % 2 == 0 else -1) * self.s.width / 4))
                 top = V.dot(n, c) + self.s.depth / 2 + P.thickness
                 pl = prism_planes(c, n, P.screw / 2 / math.cos(math.pi / 12), 12)
                 pl += [Plane(n, top), Plane(V.mul(n, -1), -(top - P.screw_length))]
@@ -484,6 +659,14 @@ class StarPlate:
         short = [e for e in self.d.edges if self.arm(e[0], e) < P.arm - 1e-6]
         if short:
             self.warnings.append(f"{len(short)} short edges get shorter star arms (and fewer screws)")
+        if self.product:
+            name = self.s.star.product
+            w, d = self.product["min_section"]
+            have = sorted((self.s.width, self.s.depth))
+            if have[0] < min(w, d) or have[1] < max(w, d):
+                self.warnings.append(f"{name}: the maker asks for struts of at least {w:.0f} x {d:.0f} mm")
+            if 2 * self.d.params.radius > self.product["max_diameter"]:
+                self.warnings.append(f"{name}: the maker's kits go up to {self.product['max_diameter'] / 1000:.0f} m")
 
 
 def _screw_hole(dome, v, e, r, sp, d):
@@ -544,6 +727,69 @@ def _build_struts(spec, dome):
             fw.sockets[v] = cav
         if spec.depth != spec.width:
             fw.warnings.append("printed hubs take square or round struts: depth set to the width")
+        return fw
+    if spec.connector == "ball hubs":
+        hub = BallHub(dome, spec)
+        hub.check()
+        fw.warnings += hub.warnings
+        fw.hub = hub
+        for e in dome.edges:
+            q = hub.stick(e)
+            if q is None:
+                fw.warnings.append(f"edge {e} is too short for its ball connectors: no stick")
+                continue
+            parts["Members"].append(q)
+            fw.lengths[e] = hub.stick_length(e)
+            for v in e:
+                parts["Connectors"] += hub.ball(v, e)
+                sc = hub.screw(v, e)
+                if sc is not None:
+                    parts["Hardware"].append(sc)
+                    fw.drills.append((sc, [("strut", e)] + [("ball", v, e, k) for k in ("ball", "neck", "flange")]))
+        for v in range(len(dome.verts)):
+            pieces, cav = hub.hub_pieces(v)
+            parts["Connectors"] += pieces
+            fw.sockets[v] = cav
+            hw = hub.hub_hardware(v)
+            parts["Hardware"] += hw
+            for q in hw:
+                if q.tag[0] == "hub screw":
+                    fw.drills.append((q, [("locking plate", v), ("wing nut", v)]))
+        return fw
+    if spec.connector == "sleeve hub":
+        hub = SleeveHub(dome, spec)
+        for e in dome.edges:
+            s0, s1 = hub.setback(e[0], e), hub.setback(e[1], e)
+            fw.setbacks[(e[0], e)], fw.setbacks[(e[1], e)] = s0, s1
+            q = strut(dome, e, spec.width, spec.depth, s0, s1)
+            if q is None:
+                fw.warnings.append(f"edge {e} is too short for its hubs: no strut")
+                continue
+            parts["Members"].append(q)
+        for v in range(len(dome.verts)):
+            q = hub.tube(v)
+            if q is not None:
+                parts["Connectors"].append(q)
+            bore, _ = hub.bore(v)
+            cav = [bore]
+            for e in (x for x in dome.edges if v in x):
+                parts["Connectors"] += hub.straps(v, e)
+                tg = hub.tongues(v, e)
+                parts["Connectors"] += tg
+                cav += hub.openings(v, e)
+                pin = hub.pin(v, e)
+                parts["Hardware"].append(pin)
+                fw.drills.append((pin, [t.tag for t in tg]))     # through the tongue loops
+                hw = hub.bolts(v, e)
+                parts["Hardware"] += hw
+                for q in hw:
+                    if q.tag[0] == "bolt shank":
+                        fw.drills.append((q, [("strut", e), ("channel", v, e, "+"), ("channel", v, e, "-"),
+                                              ("bolt head",) + q.tag[1:], ("bolt nut",) + q.tag[1:]]))
+            fw.sockets[v] = cav
+        hub.check()
+        fw.warnings += [w.replace("straps", "channels").replace("StrapReach", "ChannelReach")
+                        .replace("TubeDiameter", "SleeveDiameter") for w in hub.warnings]
         return fw
     if spec.connector != "strap tube":
         raise ValueError(f"unknown strut connector {spec.connector!r}")
@@ -671,7 +917,7 @@ def member_rows(fw):
     for e in d.edges:
         L = V.length(V.sub(d.verts[e[1]], d.verts[e[0]]))
         s0, s1 = fw.setbacks.get((e[0], e), 0.0), fw.setbacks.get((e[1], e), 0.0)
-        key = (d.edge_class[e], round(L - s0 - s1))
+        key = (d.edge_class[e], round(fw.lengths[e] if e in fw.lengths else L - s0 - s1))
         r = rows.setdefault(key, {"class": key[0], "cut_length_mm": key[1], "count": 0,
                                   "chord_mm": round(L, 1)})
         r["count"] += 1
@@ -681,6 +927,8 @@ def member_rows(fw):
     for r in out:
         r["section_mm"] = sec
         r["ends"] = "square"
+        if sp.connector == "ball hubs":
+            r["ends"] = "square, a ball connector screwed to each"
         if sp.connector == "strap tube":
             P = sp.strap
             r["holes_from_each_end_mm"] = f"{P.bolt_first:.0f}, {P.bolt_first + P.bolt_spacing:.0f}"
@@ -703,6 +951,8 @@ def hub_rows(fw):
         if fw.spec.connector == "printed":
             r["print"] = f"hub_{r['hub']}_x{len(vs)}.stl"
             r["first"] = vs[0]
+        if fw.spec.connector == "ball hubs":
+            r["ball_hub"] = f"{fw.hub.layout[vs[0]][0]}-way"
         if hub is not None:
             r["tube_mm"] = round(2 * max(hub.tube_radius(v) for v in vs) * math.cos(math.pi / 24), 1)
             r["tube_length_mm"] = fw.spec.strap.tube_length
@@ -734,7 +984,18 @@ def report(fw):
         for r in hubs:
             tube = f", tube {r['tube_mm']} x {r['tube_length_mm']:.0f} mm, {r['strap_pairs']} strap pairs" \
                 if "tube_mm" in r else ""
+            if "ball_hub" in r:
+                tube = f", a {r['ball_hub']} ball hub"
             out.append(f"  {r['hub']}: {r['count']:3d} x {r['struts']} struts{tube}; {r['angles_deg']}")
+    if fw.hub is not None and fw.spec.connector == "ball hubs":
+        from .ballhub import PRODUCT
+        sm = fw.hub.summary()
+        out += ["", f"Ball hubs ({PRODUCT}):",
+                f"  {sm['five_way']} five-way and {sm['six_way']} six-way hubs, {sm['balls']} ball connectors "
+                f"and wood screws, {sm['five_way'] + sm['six_way']} locking plates, hub screws and wing nuts",
+                f"  sticks tilt {sm['tilt_deg'][0]:.1f} to {sm['tilt_deg'][1]:.1f} degrees below the hub plane and "
+                f"turn up to {sm['side_deg']:.1f} degrees sideways from their sockets (the ball joints take it; "
+                "the maker publishes no limit)"]
     if fw.warnings:
         out += ["", "Warnings:"] + [f"  {w}" for w in fw.warnings]
     return "\n".join(out)

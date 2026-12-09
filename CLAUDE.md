@@ -463,3 +463,43 @@ The workbench has two parts, never to be mixed:
   2020 and 2025, which has a dome rule; IBC/ASCE 7 in Alaska),
   docs/snow-japan-nordics.md (Japan's Order Art. 86 and Notice 1455,
   Norway, Finland, Denmark, Iceland). Not in the code yet.
+
+### Step 7 (2026-12-09): clusters, welded panel hubs, connector catalogue
+
+- Clusters (`cluster.py`, `features.link_domes`, command `Dome_Link`): dome
+  houses of any size in one document (`PlanDiameter` solves the sphere for
+  a plan width), joined by passages. A passage is two half-wings, one per
+  dome, meeting flush at the plane halfway across the gap (no end wall, no
+  door; the floor slab stops at that plane). Openings must be at least the
+  passage width plus 100 mm apart round the dome. `Link domes` writes
+  `PassageAzimuths`, `PassageReaches`, `PassageTo` into both domes.
+- Loft floor pieces drop corners on a straight line (`_dedupe`): a 9.5 m
+  dome with passages built nothing before (a zero normal in `prism`).
+- Panel tube hubs (David: the hub "does not seem to be connected"): each
+  arm's inner end reaches into the tube wall at its widest side offset;
+  where the panel's other board stands between arm and tube in a sharp
+  corner (30 ends on the 8.2 m house), that board's end cut moves 3 to
+  10 mm out (`arm_blocked`; still one mitre saw cut) and the arm runs
+  through. Tube and arms are fused into one weldment per hub (`geometry._weld`,
+  and `frame_features.solids_of` for "tube hubs").
+- Connector catalogue (David: model the free designs in detail, and offer
+  commercial products), sources in `docs/connector-catalogue.md`:
+  - `ballhub.py`, connector "ball hubs": the Hubs (UK) product from the
+    maker's part-spec drawings (read by me); 5- or 6-way chosen by fit, so a
+    2V hemisphere gives the maker's kit count exactly (6 + 20 hubs, 130 ball
+    connectors), stick slope 15.8 to 18 degrees (maker: 17), stick lengths
+    within a few mm of the maker's calculator. Neck, flange thickness and
+    which face the locking plate takes are read off the drawings: ours.
+  - `SleeveHub`, connector "sleeve hub": US4262461 (expired) as drawn in the
+    patent: sleeve with openings, bolted U-channel, two looped tongues, a
+    tapered pin per strut. Sizes ours except the maker's 1/2 in bolts.
+  - `StarParams.product`: VikingDome STAR Hobby, Classic, Pro (screw
+    pattern, Classic's 5.5 x 40 screws, inside-only default, least strut
+    sections and dome sizes as warnings). Plate sizes are not published: ours.
+  - Tests check every deliberate overlap by containment (ball in socket,
+    neck in mouth, screws in holes, tongues in openings, pins in the bore).
+- Research: `docs/nz-and-earthquakes.md` (NZS 1170.5 equivalent static;
+  the Ch(T) table is trimmed to its plateau because the free PDF's licence
+  forbids copying it, recorded in the extraction policy), catalogue docs.
+  Sites that refuse plain fetches are read through David's own crawl
+  service (details in the session memory, not here: this file is public).

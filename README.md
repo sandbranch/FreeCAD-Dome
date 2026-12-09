@@ -23,7 +23,10 @@ Connectors, Hardware. Nothing of the house is in it.
 | System | Connector | Built like |
 | --- | --- | --- |
 | Struts, one per edge | **Strap tube**: a steel tube on the hub axis with a pair of flat straps welded on per strut; the board sits on edge between its straps, two bolts through | Timberline Geodesics, US4491437 |
-| Struts | **Printed**: struts in the sockets of a 3D printed hub | Hubs (UK), Ekodome (cast) |
+| Struts | **Printed**: struts in the sockets of a 3D printed hub, one STL per hub type | our own design |
+| Struts | **Star plates**: flat steel stars on the struts' faces, screws through each arm; optionally a VikingDome STAR strength (Hobby, Classic, Pro: its published screw pattern, Classic's 5.5 x 40 screws, its least strut sections and largest domes) | VikingDome STAR |
+| Struts | **Ball hubs**: moulded 5- and 6-way hubs, a ball connector screwed to each stick end, a locking plate; every dimension from the maker's published drawings | Hubs (Build With Hubs, UK) |
+| Struts | **Sleeve hub**: a steel sleeve, a bolted U-channel per strut end whose tongues go in through the sleeve and are locked by a tapered pin (sizes ours; the patent gives none) | US4262461 (Natural Spaces Domes, expired) |
 | Panels, one per triangle, two boards per edge | **Tube hubs**, **hub plates** or **bolted panels** | BESS DOME, Good Karma, Cathedralite, Oregon Dome |
 
 Every strut lies in its edge's radial plane, the plane through the sphere
@@ -41,9 +44,13 @@ welder sets the straps to.
 
 ![A strap tube framework](docs/images/frame_overview.png)
 
-Still to come: the other connector systems in the survey (Natural Spaces
-sleeves, star plates, flattened tube ends, hubless compound cuts), and the
-base: how the lowest hubs stand on a sill.
+Which designs are free to use, which products are sold, and every published
+number behind the catalogue options (with the date each was read) are in
+`docs/connector-catalogue.md` and `docs/patents.md`. Values a maker does not
+publish are ours and are marked so in the code.
+
+Still to come: flattened tube ends, hubless compound cuts, and the base:
+how the lowest hubs stand on a sill.
 
 ## The dome house, from a modern example
 

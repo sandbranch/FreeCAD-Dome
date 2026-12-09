@@ -9,7 +9,7 @@ import Part
 
 from . import model as M
 from .framing import convex
-from .interior import wing_profile
+from .interior import floor_edge, is_passage, wing_profile
 from .openings import void_planes
 
 _CACHE = OrderedDict()
@@ -75,22 +75,24 @@ def wing_shapes(model, outer_layers):
     for a, r0, r1, k in model.wings:
         u = App.Vector(math.cos(a), math.sin(a), 0)
         w = App.Vector(-math.sin(a), math.cos(a), 0)
+        passage = is_passage(k)
         outer = _prism_along(wing_profile(wp), u, w, r0, r1, d.z_floor)
-        inner = _prism_along(wing_profile(wp, inner=True), u, w, r0 - 10, r1 - wp.wall, d.z_floor)
+        inner = _prism_along(wing_profile(wp, inner=True), u, w, r0 - 10,
+                             r1 + 10 if passage else r1 - wp.wall, d.z_floor)
         shell = outer.cut(inner)
         mid = r1 - wp.wall / 2
-        if wp.door:
+        if wp.door and not passage:
             dw = wp.door_width / 2
             shell = shell.cut(_box(u, w, (r1 - wp.wall - 5, r1 + 5), (-dw, dw), (0.0, wp.door_height),
                                    d.z_floor))
             doors.append(_box(u, w, (mid - wp.door_leaf / 2, mid + wp.door_leaf / 2), (-dw, dw),
                               (0.0, wp.door_height), d.z_floor))
         if wp.windows:
-            r_edge = r1 - wp.projection
+            r_edge = floor_edge(d, a)
             rm = (r_edge + r1 - wp.wall) / 2
             ur = (rm - wp.window_width / 2, rm + wp.window_width / 2)
             zr = (wp.sill, wp.sill + wp.window_height)
-            if ur[0] > r_edge + 50 and zr[1] < wp.wall_height - 100:
+            if ur[0] > r_edge + 50 and ur[1] < r1 - wp.wall - 50 and zr[1] < wp.wall_height - 100:
                 for sgn in (-1, 1):
                     wr = sorted((sgn * (hw + 5), sgn * (hw - wp.wall - 5)))
                     shell = shell.cut(_box(u, w, ur, wr, zr, d.z_floor))
@@ -105,7 +107,9 @@ def wing_shapes(model, outer_layers):
             # The wing's floor slab, from the dome's slab out to the wing end.
             sw = wp.width / 2 + fd.outset
             rect = [(-sw, 0.0), (sw, 0.0), (sw, fd.thickness), (-sw, fd.thickness)]
-            slab = _prism_along(rect, u, w, r0, r1 + fd.outset, d.z_floor - fd.thickness).cut(main)
+            # A passage's slab stops at the meeting plane, flush with its other half.
+            end = r1 if passage else r1 + fd.outset
+            slab = _prism_along(rect, u, w, r0, end, d.z_floor - fd.thickness).cut(main)
             slabs.extend(slab.Solids)
     return wings, glass, doors, slabs
 
@@ -128,6 +132,22 @@ def _cut_by(items, voids, keep=0.25):
             r = r.cut(v)
         out.extend((tag, x) for x in r.Solids if x.Volume > keep * s.Volume)
     return out, cut
+
+
+def _weld(items):
+    """Each hub's tube and arms as one weldment (the arms reach into the
+    tube wall). The cupola's rim hubs have a second, lifted tube with the
+    lifted arms: one hub, two pieces."""
+    hubs, rest = {}, []
+    for tag, s in items["Connectors"]:
+        if tag and tag[0] in ("tube", "arm"):
+            hubs.setdefault(tag[1], []).append(s)
+        else:
+            rest.append((tag, s))
+    for v, ss in sorted(hubs.items()):
+        w = ss[0].fuse(ss[1:]).removeSplitter() if len(ss) > 1 else ss[0]
+        rest.extend((("hub", v), x) for x in w.Solids)
+    items["Connectors"] = rest
 
 
 def _drill(items):
@@ -217,6 +237,7 @@ def build_shapes(spec):
         return _store(key, shapes, model)
     if spec.holes:
         _drill(items)
+    _weld(items)
     outer = [s for k in ("Sheathing", "Battens", "RoofBoards", "Roofing") for _, s in items[k]]
     wings, glass, doors, slabs = wing_shapes(model, outer)
     if model.wings:

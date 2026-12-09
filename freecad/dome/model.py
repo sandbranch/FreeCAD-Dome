@@ -22,7 +22,7 @@ from .framing import FrameParams, Panels, Plane
 from .geodesic import DomeParams, build_dome
 from .interior import (CupolaParams, FoundationParams, LoftParams, StairParams, WingParams,
                        apex_cap, cupola_walls, foundation_parts, lift, loft_parts, prism,
-                       stair_parts, wing_frames)
+                       stair_parts, wing_frames, passage_problems)
 
 KINDS = ["Frame", "Sheathing", "Glazing", "Insulation", "Connectors", "Battens", "RoofBoards",
          "Roofing", "Cupola", "Dormers", "Loft", "Stair", "Foundation", "Extensions", "Doors"]
@@ -216,9 +216,10 @@ def build(spec=None):
     m = Model(spec, dome, panels, parts, glazed, warnings)
     if not dome.closed:
         m.wings = wing_frames(dome, spec.wings)
+        warnings += passage_problems(dome, spec.wings)
         if m.wings and spec.header > 0:
             parts["Frame"] += O.opening_members(panels, dome, spec.wings, m.wings, spec.header)
-    elif spec.wings.positions:
+    elif spec.wings.positions or spec.wings.passages:
         warnings.append("a whole sphere has no floor: extension wings left out")
     return m
 
@@ -248,6 +249,6 @@ def _build_struts(spec, dome):
             poly.append((x * s, y * s))
         top = dome.z_floor - drop
         parts["Foundation"] = [prism(poly, top - spec.foundation.thickness, top, tag=("foundation",))]
-    if spec.wings.positions and not dome.closed:
+    if (spec.wings.positions or spec.wings.passages) and not dome.closed:
         warnings.append("extension wings belong to the panel construction: left out")
     return Model(spec, dome, None, parts, [], warnings, hubs=hubs, reach=r)
